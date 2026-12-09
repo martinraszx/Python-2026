@@ -21,6 +21,7 @@ Window.clearcolor = (0.94, 0.96, 0.98, 1)
 # Importación de módulos independientes (deben estar en la misma carpeta)
 from diagnostico import DiagnosticoScreen  # noqa: E402, F401
 from institucion import InstitucionScreen  # noqa: E402, F401
+from medico import MedicoScreen  # noqa: E402, F401
 
 CARPETA_ACTUAL = os.path.dirname(os.path.abspath(__file__))
 RUTA_LOGO = os.path.join(CARPETA_ACTUAL, "logo.png")
@@ -547,12 +548,11 @@ BoxLayout:
             name: "diagnostico"
         InstitucionScreen:
             name: "institucion"
+        MedicoScreen:
+            name: "medico"
         PantallaSeccion:
             name: "paciente"
             titulo_seccion: "Paciente"
-        PantallaSeccion:
-            name: "medico"
-            titulo_seccion: "Médico"
         PantallaSeccion:
             name: "atencion"
             titulo_seccion: "Atención"
