@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WANGAN TELEMETRY // Registro de Tiempos & Tuneo</title>
+
+  <!-- Google Fonts: Orbitron, Rajdhani, Share Tech Mono y Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            asphalt: '#06070c',
+            panel: '#0c0f1a',
+            amberWangan: '#ff7b00',
+            sodium: '#ffb703',
+            cyanJdm: '#00f0ff',
+            arcadeRed: '#ff0055',
+          },
+          fontFamily: {
+            orbitron: ['Orbitron', 'sans-serif'],
+            rajdhani: ['Rajdhani', 'sans-serif'],
+            mono: ['"Share Tech Mono"', 'monospace'],
+            jp: ['"Noto Sans JP"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Firebase JS v10 Compat (Auth + Firestore 100% gratis sin tarjeta) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+  <style>
+    :root {
+      --bg-deep: #06070c;
+      --bg-panel: #0c0f1a;
+      --amber: #ff7b00;
+      --sodium: #ffb703;
+      --cyan: #00f0ff;
+      --magenta: #ff0055;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-deep);
+      color: #e2e8f0;
+    }
+
+    body {
+      background-color: var(--bg-deep);
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(0, 240, 255, 0.06), transparent 35%),
+        radial-gradient(circle at 85% 20%, rgba(255, 123, 0, 0.07), transparent 40%),
+        radial-gradient(circle at 50% 90%, rgba(255, 0, 85, 0.06), transparent 45%);
+      font-family: 'Rajdhani', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Sutiles líneas de escaneo CRT de los 90 */
+    .crt-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.14) 0px,
+        rgba(0, 0, 0, 0.14) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      opacity: 0.32;
+    }
+
+    /* Bordes biselados estilo HUD futurista */
+    .hud-clip {
+      clip-path: polygon(
+        14px 0, 100% 0, 100% calc(100% - 14px),
+        calc(100% - 14px) 100%, 0 100%, 0 14px
+      );
+    }
+
+    .hud-clip-sm {
+      clip-path: polygon(
+        8px 0, 100% 0, 100% calc(100% - 8px),
+        calc(100% - 8px) 100%, 0 100%, 0 8px
+      );
+    }
+
+    /* Glassmorphism oscuro JDM */
+    .jdm-card {
+      background: linear-gradient(145deg, rgba(12, 15, 26, 0.88), rgba(6, 7, 12, 0.94));
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(0, 240, 255, 0.18);
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .jdm-card:hover {
+      border-color: rgba(0, 240, 255, 0.65);
+      box-shadow: 0 0 22px rgba(0, 240, 255, 0.16), inset 0 0 16px rgba(0, 240, 255, 0.05);
+    }
+
+    .jdm-card-amber:hover {
+      border-color: rgba(255, 123, 0, 0.75);
+      box-shadow: 0 0 24px rgba(255, 123, 0, 0.2), inset 0 0 16px rgba(255, 183, 3, 0.06);
+    }
+
+    /* Brillos de texto neón */
+    .glow-cyan {
+      text-shadow: 0 0 10px rgba(0, 240, 255, 0.65), 0 0 22px rgba(0, 240, 255, 0.25);
+    }
+
+    .glow-amber {
+      text-shadow: 0 0 10px rgba(255, 123, 0, 0.7), 0 0 22px rgba(255, 183, 3, 0.3);
+    }
+
+    .glow-red {
+      text-shadow: 0 0 10px rgba(255, 0, 85, 0.7), 0 0 22px rgba(255, 0, 85, 0.3);
+    }
+
+    /* Botón TUNE estilo ECU Arcade */
+    .btn-tune {
+      background: linear-gradient(90deg, #ff7b00, #ff0055);
+      box-shadow: 0 0 15px rgba(255, 0, 85, 0.35);
+      transition: all 0.2s ease;
+    }
+
+    .btn-tune:hover {
+      filter: brightness(1.15);
+      box-shadow: 0 0 24px rgba(255, 123, 0, 0.6);
+      transform: translateY(-1px);
+    }
+
+    /* Scrollbar personalizado */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #06070c;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #00f0ff;
+    }
+
+    /* Animación pulso telemetría */
+    @keyframes pulseFast {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .animate-telemetry {
+      animation: pulseFast 1.6s infinite;
+    }
+
+    /* Animación entrada suave */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-enter {
+      animation: fadeSlideUp 0.35s ease forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyanJdm selection:text-asphalt">
+
+  <!-- Capa CRT muy sutil -->
+  <div class="crt-overlay" aria-hidden="true"></div>
+
+  <!-- =========================================================
+       HEADER SUPERIOR FIJO (STICKY)
+       ========================================================= -->
+  <header class="sticky top-0 z-40 bg-asphalt/90 backdrop-blur-md border-b border-cyanJdm/25 shadow-[0_4px_24px_rgba(0,0,0,0.75)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
+
+      <!-- Izquierda: Logo MRT + Nombre de Cuenta Fijo -->
+      <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+        <!-- Logo del juego MRT (Carga assets/MRT.* automáticamente o permite subir uno) -->
+        <div class="relative group shrink-0">
+          <button
+            id="btn-change-logo"
+            type="button"
+            title="Logo MRT (Haz clic si deseas cargar una imagen manualmente)"
+            class="w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden border border-cyanJdm/50 bg-panel flex items-center justify-center relative hover:border-amberWangan transition-all shadow-[0_0_12px_rgba(0,240,255,0.2)]"
+          >
+            <img id="header-logo-img" src="" alt="Logo MRT" class="w-full h-full object-cover hidden" />
+            <!-- Logo SVG por defecto de MRT (Midnight Racing: Tokyo) -->
+            <div id="header-logo-default" class="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#081020] via-[#13192b] to-[#2a0918] p-1">
+              <svg viewBox="0 0 64 64" class="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="3" y="3" width="58" height="58" rx="8" stroke="#00f0ff" stroke-width="2" fill="#06070c"/>
+                <path d="M8 17H56" stroke="#ff7b00" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+                <path d="M8 47H56" stroke="#ff0055" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+                <text x="32" y="38" text-anchor="middle" fill="#ffffff" font-family="Orbitron, sans-serif" font-weight="900" font-size="18" letter-spacing="1">MRT</text>
+              </svg>
+            </div>
+            <!-- Overlay discreto para cambiar imagen si se desea -->
+            <div id="logo-hover-overlay" class="absolute inset-0 bg-asphalt/75 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+              <svg class="w-5 h-5 text-cyanJdm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+              </svg>
+            </div>
+          </button>
+          <input type="file" id="input-logo-file" accept="image/*" class="hidden" />
+        </div>
+
+        <!-- Nombre de Cuenta Fijo (No Editable) -->
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] sm:text-xs font-mono tracking-widest text-amberWangan uppercase">MRT // ROBLOX DRIVER ID</span>
+            <span class="hidden sm:inline-block text-[10px] font-jp text-slate-500">湾岸ドライバー</span>
+          </div>
+          <div class="flex items-center">
+            <span id="header-username" class="font-orbitron font-bold text-base sm:text-xl text-white tracking-wider truncate select-text">
+              martinras
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Derecha: Botón volver a inicio + Reloj de Telemetría + Acceso Admin discreto -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <button
+          id="btn-header-home"
+          type="button"
+          class="hidden items-center gap-1.5 px-3 py-1.5 rounded bg-panel border border-cyanJdm/50 text-cyanJdm hover:bg-cyanJdm hover:text-asphalt font-orbitron font-bold text-xs tracking-wider transition"
+        >
+          <span>← MAPAS</span>
+        </button>
+
+        <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded bg-panel/80 border border-slate-800 font-mono text-xs">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-telemetry"></span>
+          <span class="text-slate-400">SYS</span>
+          <span id="telemetry-clock" class="text-cyanJdm tracking-widest">00:00:00 LOCAL</span>
+        </div>
+
+        <!-- Botón discreto de acceso Admin (solo tú inicias sesión para editar/subir) -->
+        <button
+          id="btn-admin-auth"
+          type="button"
+          title="Acceso Administrador"
+          class="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-panel/80 border border-slate-800 hover:border-amberWangan/70 text-slate-400 hover:text-amberWangan font-mono text-xs transition"
+        >
+          <svg id="admin-lock-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+          <span id="admin-badge-text" class="hidden sm:inline tracking-wider">ADMIN</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       VISTA 1: INICIO (HERO PANTALLA COMPLETA + CONTENIDO OCULTO)
+       ========================================================= -->
+  <main id="view-home" class="flex-1 flex flex-col">
+
+    <!-- HERO BANNER WANGAN 90s A PANTALLA COMPLETA -->
+    <section id="hero-section" class="relative overflow-hidden border-b border-cyanJdm/20 min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-5rem)] flex items-center justify-center">
+      <canvas id="wangan-canvas" class="absolute inset-0 w-full h-full"></canvas>
+      <div class="absolute inset-0 bg-gradient-to-b from-asphalt/30 via-asphalt/50 to-asphalt"></div>
+
+      <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 py-12 text-center">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-panel/80 border border-amberWangan/40 text-amberWangan font-mono text-xs tracking-widest mb-5">
+          <span class="w-2 h-2 rounded-full bg-amberWangan animate-telemetry"></span>
+          <span>MIDNIGHT EXPRESSWAY // 首都高速道路 1995</span>
+        </div>
+
+        <h1 class="font-orbitron font-black text-4xl sm:text-6xl md:text-7xl text-white tracking-wider leading-tight glow-cyan">
+          WANGAN <span class="text-amberWangan glow-amber">RECORDS</span>
+        </h1>
+
+        <p class="mt-4 text-slate-300 text-sm sm:text-lg max-w-xl mx-auto font-rajdhani font-medium tracking-wide">
+          Telemetría personal de tiempos, colección de autos y configuraciones ECU de tuneo en la autopista nocturna.
+        </p>
+
+        <!-- Botón para desbloquear y bajar a Perfil, Mapas y Redes -->
+        <div class="mt-10">
+          <button
+            id="btn-enter-site"
+            type="button"
+            class="hud-clip inline-flex flex-col items-center gap-2 px-8 py-4 bg-panel/85 hover:bg-cyanJdm/15 border border-cyanJdm/70 hover:border-amberWangan text-cyanJdm hover:text-white transition-all group shadow-[0_0_25px_rgba(0,240,255,0.22)] cursor-pointer"
+          >
+            <span class="font-orbitron font-bold text-xs sm:text-sm tracking-[0.25em] uppercase">PERFIL & MAPAS</span>
+            <svg class="w-5 h-5 animate-bounce text-amberWangan group-hover:text-cyanJdm transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTENIDO INFERIOR OCULTO HASTA DAR CLICK EN EL HERO -->
+    <div id="home-below-hero" class="hidden flex-col">
+
+    <!-- =========================================================
+         SECCIÓN DE PRESENTACIÓN (SOBRE MÍ // DRIVER PROFILE)
+         ========================================================= -->
+    <section id="driver-profile-section" class="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-4">
+      <div class="jdm-card hud-clip p-6 sm:p-8 border-cyanJdm/35 relative overflow-hidden">
+        <!-- Detalles decorativos de esquinas HUD -->
+        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-cyanJdm/10 to-transparent pointer-events-none"></div>
+        <div class="absolute bottom-0 left-0 w-32 h-32 bg-gradient-to-tr from-amberWangan/10 to-transparent pointer-events-none"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-center relative z-10">
+
+          <!-- Columna Izquierda: Foto del piloto solo ampliable -->
+          <div class="md:col-span-4 lg:col-span-3 flex flex-col items-center">
+            <div class="relative group w-48 h-48 sm:w-56 sm:h-56 p-1.5 rounded-xl bg-gradient-to-br from-cyanJdm/60 via-panel to-amberWangan/60 shadow-[0_0_24px_rgba(0,240,255,0.2)]">
+              <!-- Esquinas iluminadas HUD -->
+              <span class="absolute -top-1 -left-1 w-4 h-4 border-t-2 border-l-2 border-cyanJdm"></span>
+              <span class="absolute -top-1 -right-1 w-4 h-4 border-t-2 border-r-2 border-amberWangan"></span>
+              <span class="absolute -bottom-1 -left-1 w-4 h-4 border-b-2 border-l-2 border-amberWangan"></span>
+              <span class="absolute -bottom-1 -right-1 w-4 h-4 border-b-2 border-r-2 border-cyanJdm"></span>
+
+              <div class="w-full h-full rounded-lg overflow-hidden bg-asphalt relative flex items-center justify-center">
+                <!-- Imagen del piloto -->
+                <img
+                  id="driver-photo-img"
+                  src=""
+                  alt="Foto de Mawrs:3"
+                  class="w-full h-full object-cover hidden cursor-pointer"
+                />
+
+                <!-- Avatar futurista de respaldo si no carga la imagen local -->
+                <div id="driver-photo-fallback" class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#0c1222] to-[#1a0b16] text-center p-4">
+                  <svg class="w-16 h-16 text-cyanJdm/70 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                  </svg>
+                  <span class="font-orbitron text-xs text-white font-bold tracking-wider">Mawrs:3</span>
+                  <span class="font-mono text-[10px] text-amberWangan mt-1">assets/yo.webp</span>
+                </div>
+
+                <!-- Overlay al pasar el mouse únicamente para ampliar la foto -->
+                <div id="driver-photo-overlay" class="hidden absolute inset-0 bg-asphalt/70 opacity-0 group-hover:opacity-100 transition-opacity items-center justify-center p-3">
+                  <button
+                    id="btn-zoom-driver-photo"
+                    type="button"
+                    class="px-3.5 py-2 rounded bg-asphalt/90 border border-cyanJdm/70 text-cyanJdm hover:bg-cyanJdm hover:text-asphalt font-orbitron font-bold text-[11px] tracking-wider transition"
+                  >
+                    🔍 AMPLIAR
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Indicador de foto del piloto -->
+            <div class="mt-3 flex flex-col items-center gap-1.5">
+              <span id="driver-photo-status" class="font-mono text-[11px] text-slate-400 tracking-wider">
+                RUTA: assets/yo.webp
+              </span>
+            </div>
+          </div>
+
+          <!-- Columna Derecha: Biografía y Datos HUD -->
+          <div class="md:col-span-8 lg:col-span-9 flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+                <div>
+                  <div class="flex items-center gap-2 text-amberWangan font-mono text-xs tracking-widest">
+                    <span>DRIVER PROFILE</span>
+                    <span class="text-slate-600">//</span>
+                    <span class="font-jp">ドライバープロフィール</span>
+                  </div>
+                  <h2 class="font-orbitron font-black text-3xl sm:text-4xl text-white tracking-wider mt-0.5 glow-cyan">
+                    Mawrs:3
+                  </h2>
+                </div>
+
+                <!-- Botón discreto para editar biografía -->
+                <button
+                  id="btn-edit-bio"
+                  type="button"
+                  title="Editar presentación"
+                  class="px-3 py-1.5 rounded bg-panel border border-slate-700 text-slate-400 hover:border-cyanJdm hover:text-cyanJdm font-mono text-xs flex items-center gap-1.5 transition"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+                  </svg>
+                  <span>EDITAR</span>
+                </button>
+              </div>
+
+              <!-- Texto de Biografía -->
+              <p id="driver-bio-text" class="text-slate-200 text-sm sm:text-base leading-relaxed bg-asphalt/60 border-l-2 border-amberWangan pl-4 py-3 rounded-r">
+                ¡Hola! Soy Martín. ¿Y por qué estoy haciendo esto? Básicamente por puro aburrimiento. Me uní al juego aproximadamente entre 2022 y 2023, y desde entonces no lo he dejado de jugar. Mi mapa principal es C1, donde tengo el mayor control. Mis dos autos favoritos son el Subaru Impreza 22B y el Nissan GT-R R35 Nismo 2015, ya que son los que más cariño les tengo y los que mejor domino. Además, formo parte de la comunidad furry aproximadamente desde el 2020 - 2021.
+              </p>
+
+              <!-- Editor inline de Biografía (oculto por defecto) -->
+              <div id="driver-bio-editor" class="hidden space-y-2 mt-2">
+                <textarea
+                  id="input-driver-bio"
+                  rows="4"
+                  class="w-full bg-asphalt border border-cyanJdm rounded p-3 text-white text-sm focus:outline-none resize-none"
+                ></textarea>
+                <div class="flex justify-end gap-2">
+                  <button id="btn-cancel-bio" type="button" class="px-3 py-1.5 rounded border border-slate-700 text-slate-300 text-xs font-orbitron hover:bg-slate-800">CANCELAR</button>
+                  <button id="btn-save-bio" type="button" class="hud-clip-sm px-4 py-1.5 bg-cyanJdm text-asphalt font-orbitron font-bold text-xs hover:bg-white transition">GUARDAR</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Etiquetas / Chips de Telemetría HUD -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
+              <div class="bg-asphalt/80 border border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="font-mono text-[11px] text-cyanJdm tracking-wider">JUGANDO DESDE</span>
+                <span class="font-orbitron font-bold text-xs sm:text-sm text-white">2022 - 2023</span>
+              </div>
+              <div class="bg-asphalt/80 border border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="font-mono text-[11px] text-amberWangan tracking-wider">MAIN MAP</span>
+                <span class="font-orbitron font-bold text-xs sm:text-sm text-sodium">C1</span>
+              </div>
+              <div class="bg-asphalt/80 border border-slate-800 rounded-lg px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <span class="font-mono text-[11px] text-arcadeRed tracking-wider shrink-0">FAVORITOS</span>
+                <span class="font-orbitron font-bold text-xs text-white sm:text-right">Subaru Impreza 22B · R35 Nismo 2015</span>
+              </div>
+              <div class="bg-asphalt/80 border border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="font-mono text-[11px] text-purple-400 tracking-wider">COMUNIDAD</span>
+                <span class="font-orbitron font-bold text-xs sm:text-sm text-white">Furry (2020 - 2021)</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- APARTADO MAPAS -->
+    <section id="mapas-section" class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-12">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 border-b border-slate-800/80 pb-5">
+        <div>
+          <div class="flex items-center gap-2 text-amberWangan font-jp text-xs sm:text-sm font-bold tracking-widest mb-1">
+            <span>首都高・コース選択</span>
+            <span class="font-mono text-slate-500">// SELECT COURSE</span>
+          </div>
+          <h2 class="font-orbitron font-black text-3xl sm:text-4xl text-white tracking-wider flex items-center gap-3">
+            MAPAS
+            <span class="h-1 w-12 bg-gradient-to-r from-cyanJdm to-transparent rounded-full hidden sm:inline-block"></span>
+          </h2>
+        </div>
+
+        <div class="px-3.5 py-1.5 rounded bg-panel/80 border border-slate-800 font-mono text-xs text-slate-400 tracking-wider">
+          CURSOS DISPONIBLES: <span class="text-cyanJdm font-bold">7</span>
+        </div>
+      </div>
+
+      <!-- Cuadrícula de Tarjetas de Mapas Permanentes -->
+      <div id="maps-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Se llena dinámicamente desde la lista permanente FIXED_MAPS -->
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SECCIÓN REDES SOCIALES (DISCORD & INSTAGRAM)
+         ========================================================= -->
+    <section id="redes-section" class="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4 pb-16">
+      <div class="mb-8 border-b border-slate-800/80 pb-5">
+        <div class="flex items-center gap-2 text-amberWangan font-jp text-xs sm:text-sm font-bold tracking-widest mb-1">
+          <span>ソーシャル・ネットワーク</span>
+          <span class="font-mono text-slate-500">// SOCIAL LINKS</span>
+        </div>
+        <h2 class="font-orbitron font-black text-3xl sm:text-4xl text-white tracking-wider flex items-center gap-3">
+          REDES
+          <span class="h-1 w-12 bg-gradient-to-r from-amberWangan to-transparent rounded-full hidden sm:inline-block"></span>
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Tarjeta Discord -->
+        <div class="jdm-card hud-clip p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-indigo-500/35 hover:border-indigo-400">
+          <div class="flex items-center gap-4 min-w-0">
+            <div class="w-14 h-14 rounded-xl bg-indigo-500/15 border border-indigo-400/50 flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(99,102,241,0.25)]">
+              <svg class="w-8 h-8 text-indigo-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <span class="block font-mono text-[11px] text-indigo-400 tracking-widest uppercase">DISCORD</span>
+              <p class="font-orbitron font-bold text-lg sm:text-xl text-white truncate">martinras</p>
+            </div>
+          </div>
+
+          <button
+            id="btn-copy-discord"
+            type="button"
+            class="hud-clip-sm px-4 py-2.5 bg-indigo-500/20 hover:bg-indigo-500 text-indigo-300 hover:text-white border border-indigo-400/60 font-orbitron font-bold text-xs tracking-wider transition shrink-0 w-full sm:w-auto"
+          >
+            COPIAR ID
+          </button>
+        </div>
+
+        <!-- Tarjeta Instagram -->
+        <div class="jdm-card jdm-card-amber hud-clip p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-pink-500/35 hover:border-pink-400">
+          <div class="flex items-center gap-4 min-w-0">
+            <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-amberWangan/20 via-arcadeRed/20 to-purple-600/20 border border-pink-400/50 flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(255,0,85,0.22)]">
+              <svg class="w-8 h-8 text-pink-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <span class="block font-mono text-[11px] text-pink-400 tracking-widest uppercase">INSTAGRAM</span>
+              <p class="font-orbitron font-bold text-lg sm:text-xl text-white truncate">@martin_renato_as</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
+            <button
+              id="btn-copy-instagram"
+              type="button"
+              class="px-3.5 py-2.5 rounded bg-panel border border-slate-700 hover:border-pink-400 text-slate-300 hover:text-pink-300 font-orbitron font-bold text-xs tracking-wider transition flex-1 sm:flex-none"
+            >
+              COPIAR
+            </button>
+            <a
+              href="https://www.instagram.com/martin_renato_as/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hud-clip-sm px-4 py-2.5 bg-gradient-to-r from-amberWangan to-arcadeRed text-white font-orbitron font-bold text-xs tracking-wider hover:brightness-110 transition text-center flex-1 sm:flex-none"
+            >
+              ABRIR →
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    </div> <!-- Fin de #home-below-hero -->
+
+  </main>
+
+  <!-- =========================================================
+       VISTA 2: PÁGINA INTERNA DEL MAPA (TIEMPOS Y WIDGETS)
+       ========================================================= -->
+  <main id="view-map" class="hidden flex-1 flex flex-col">
+    <section class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10">
+
+      <!-- Barra superior de la página del mapa -->
+      <div class="jdm-card hud-clip p-5 sm:p-7 mb-8 border-amberWangan/40">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div>
+            <button
+              id="btn-back-to-maps"
+              type="button"
+              class="inline-flex items-center gap-2 text-xs font-mono text-cyanJdm hover:text-white mb-3 transition"
+            >
+              <span>← VOLVER A TODOS LOS MAPAS</span>
+            </button>
+
+            <div class="flex items-center gap-3 flex-wrap">
+              <span id="map-view-code" class="px-3 py-1 rounded bg-emerald-600 border-2 border-white/90 text-white font-orbitron font-black text-base shadow-lg">
+                C1
+              </span>
+              <div>
+                <div id="map-view-subtitle" class="text-xs font-jp text-amberWangan font-bold tracking-widest">
+                  首都高ルート
+                </div>
+                <h2 id="map-view-name" class="font-orbitron font-black text-2xl sm:text-4xl text-white tracking-wider glow-cyan">
+                  MAPA
+                </h2>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-4 mt-4 font-mono text-xs flex-wrap">
+              <div class="px-3 py-1 rounded bg-asphalt/80 border border-slate-800">
+                <span class="text-slate-500">REGISTROS: </span>
+                <span id="map-view-count" class="text-cyanJdm font-bold">0</span>
+              </div>
+              <div class="px-3 py-1 rounded bg-asphalt/80 border border-slate-800">
+                <span class="text-slate-500">MEJOR TIEMPO: </span>
+                <span id="map-view-best-time" class="text-sodium font-bold tracking-wider">--:--.---</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Botón Crear Widget de Tiempo -->
+          <button
+            id="btn-open-add-widget"
+            type="button"
+            class="hud-clip px-6 py-3.5 bg-gradient-to-r from-cyanJdm to-blue-500 hover:from-white hover:to-cyanJdm text-asphalt font-orbitron font-black text-xs sm:text-sm tracking-wider transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(0,240,255,0.4)] shrink-0"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+            </svg>
+            + NUEVO WIDGET DE TIEMPO
+          </button>
+        </div>
+      </div>
+
+      <!-- Cuadrícula de Widgets de Tiempo -->
+      <div id="widgets-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Se llena dinámicamente -->
+      </div>
+
+      <!-- Estado vacío de Widgets -->
+      <div id="widgets-empty" class="hidden text-center py-16 px-4 jdm-card hud-clip max-w-xl mx-auto border-cyanJdm/35">
+        <div class="font-jp text-3xl text-slate-600 font-black mb-2">タイム記録なし</div>
+        <h3 class="font-orbitron text-xl text-white font-bold">Sin tiempos en este mapa todavía</h3>
+        <p class="text-slate-400 text-sm mt-2 mb-6">
+          Crea tu primer widget con la foto de tu tiempo, la foto del auto usado, una breve descripción y guarda las fotos de su tuneo en el botón TUNE.
+        </p>
+        <button
+          id="btn-empty-add-widget"
+          type="button"
+          class="hud-clip px-7 py-3 bg-gradient-to-r from-cyanJdm to-blue-500 text-asphalt font-orbitron font-black text-xs sm:text-sm tracking-widest hover:brightness-110 transition shadow-[0_0_20px_rgba(0,240,255,0.35)]"
+        >
+          + CREAR PRIMER WIDGET
+        </button>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- FOOTER DISCRETO (Oculto inicialmente junto al contenido inferior) -->
+  <footer id="main-footer" class="hidden border-t border-slate-800/70 py-5 text-center text-xs font-mono text-slate-500 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span>SHUTO EXPRESSWAY TELEMETRY // 90s WANGAN EDITION</span>
+      <span id="storage-mode-label" class="font-jp text-slate-600">湾岸ミッドナイト・クラウド保存 (Firebase)</span>
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       MODAL 1: CREAR / EDITAR WIDGET DE TIEMPO
+       ========================================================= -->
+  <div id="modal-widget" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="jdm-card hud-clip w-full max-w-2xl p-6 relative border-cyanJdm/50 my-8">
+      <div class="flex items-center justify-between mb-5 border-b border-slate-800 pb-3">
+        <div>
+          <span class="text-[10px] font-mono text-amberWangan tracking-widest">TIME RECORD // タイム記録</span>
+          <h3 id="modal-widget-title" class="font-orbitron font-bold text-lg text-white">CREAR WIDGET DE TIEMPO</h3>
+        </div>
+        <button type="button" class="btn-close-modal text-slate-400 hover:text-arcadeRed p-1" data-modal="modal-widget">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="form-widget" class="space-y-4">
+        <input type="hidden" id="widget-edit-id" value="" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-mono text-cyanJdm mb-1">NOMBRE / MODELO DEL AUTO *</label>
+            <input type="text" id="widget-car-name" required placeholder="Ej: Subaru Impreza 22B" class="w-full bg-asphalt border border-slate-700 focus:border-cyanJdm rounded px-3 py-2 text-white text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-mono text-amberWangan mb-1">TIEMPO REGISTRADO (EJ: 03:42.185)</label>
+            <input type="text" id="widget-time-text" placeholder="03:42.185" class="w-full bg-asphalt border border-slate-700 focus:border-amberWangan rounded px-3 py-2 text-amberWangan font-mono text-base tracking-widest focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Subida de fotos lado a lado -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Foto del Tiempo -->
+          <div class="bg-asphalt/70 border border-slate-800 rounded-lg p-3">
+            <label class="block text-xs font-mono text-cyanJdm mb-2">1. FOTO DE TU TIEMPO</label>
+            <input type="file" id="widget-time-photo" accept="image/*" class="w-full text-xs text-slate-400 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-cyanJdm/20 file:text-cyanJdm hover:file:bg-cyanJdm/30 cursor-pointer" />
+            <div class="mt-2 h-32 rounded bg-panel border border-dashed border-slate-700 flex items-center justify-center overflow-hidden relative">
+              <img id="preview-time-photo" class="hidden w-full h-full object-cover" alt="Vista previa tiempo" />
+              <span id="placeholder-time-photo" class="text-xs font-mono text-slate-500">Sin imagen seleccionada</span>
+            </div>
+          </div>
+
+          <!-- Foto del Auto -->
+          <div class="bg-asphalt/70 border border-slate-800 rounded-lg p-3">
+            <label class="block text-xs font-mono text-amberWangan mb-2">2. FOTO DEL AUTO USADO</label>
+            <input type="file" id="widget-car-photo" accept="image/*" class="w-full text-xs text-slate-400 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-amberWangan/20 file:text-amberWangan hover:file:bg-amberWangan/30 cursor-pointer" />
+            <div class="mt-2 h-32 rounded bg-panel border border-dashed border-slate-700 flex items-center justify-center overflow-hidden relative">
+              <img id="preview-car-photo" class="hidden w-full h-full object-cover" alt="Vista previa auto" />
+              <span id="placeholder-car-photo" class="text-xs font-mono text-slate-500">Sin imagen seleccionada</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-mono text-cyanJdm mb-1">BREVE DESCRIPCIÓN DEL AUTO</label>
+          <textarea id="widget-description" rows="3" placeholder="Ej: Setup equilibrado para curvas cerradas de C1, excelente tracción a la salida..." class="w-full bg-asphalt border border-slate-700 focus:border-cyanJdm rounded px-3 py-2 text-white text-sm focus:outline-none resize-none"></textarea>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-3">
+          <button type="button" class="btn-close-modal px-4 py-2 rounded border border-slate-700 text-slate-300 text-xs font-orbitron hover:bg-slate-800" data-modal="modal-widget">CANCELAR</button>
+          <button id="btn-submit-widget" type="submit" class="hud-clip-sm px-6 py-2 bg-cyanJdm text-asphalt font-orbitron font-bold text-xs hover:bg-white transition">GUARDAR WIDGET</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: APARTADO "TUNE" (GARAJE ECU & FOTOS DE TUNEO)
+       ========================================================= -->
+  <div id="modal-tune" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto">
+    <div class="jdm-card hud-clip w-full max-w-4xl p-5 sm:p-7 relative border-amberWangan/60 my-6 max-h-[90vh] flex flex-col">
+
+      <!-- Cabecera ECU -->
+      <div class="flex items-start justify-between gap-4 border-b border-amberWangan/30 pb-4 mb-5 shrink-0">
+        <div>
+          <div class="flex items-center gap-2 text-xs font-mono text-arcadeRed tracking-widest">
+            <span class="w-2 h-2 rounded-full bg-arcadeRed animate-telemetry"></span>
+            <span>ECU TUNING GARAGE // チューニング設定</span>
+          </div>
+          <h3 id="tune-modal-car-title" class="font-orbitron font-black text-xl sm:text-2xl text-white mt-0.5">
+            TUNE: Auto
+          </h3>
+        </div>
+        <button type="button" class="btn-close-modal text-slate-400 hover:text-arcadeRed p-1" data-modal="modal-tune">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Panel para subir nuevas fotos de tuneo -->
+      <form id="form-tune-upload" class="bg-asphalt/80 border border-slate-800 rounded-lg p-4 mb-5 shrink-0">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div class="sm:col-span-5">
+            <label class="block text-[11px] font-mono text-amberWangan mb-1">ETIQUETA / PARTE DEL TUNEO (OPCIONAL)</label>
+            <input type="text" id="tune-label-input" placeholder="Ej: Suspensión / Marchas / Motor" class="w-full bg-panel border border-slate-700 focus:border-amberWangan rounded px-3 py-2 text-white text-xs focus:outline-none" />
+          </div>
+          <div class="sm:col-span-4">
+            <label class="block text-[11px] font-mono text-cyanJdm mb-1">FOTOS DEL TUNEO *</label>
+            <input type="file" id="tune-files-input" accept="image/*" multiple required class="w-full text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-3 file:rounded file:border-0 file:bg-amberWangan/20 file:text-amberWangan hover:file:bg-amberWangan/30 cursor-pointer" />
+          </div>
+          <div class="sm:col-span-3">
+            <button id="btn-submit-tune" type="submit" class="w-full btn-tune hud-clip-sm px-4 py-2 text-white font-orbitron font-bold text-xs tracking-wider">
+              + SUBIR TUNE
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Galería de fotos de tuneo -->
+      <div class="overflow-y-auto flex-1 pr-1">
+        <div id="tune-gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <!-- Se llena dinámicamente -->
+        </div>
+        <div id="tune-gallery-empty" class="hidden text-center py-12 border border-dashed border-slate-800 rounded-lg">
+          <div class="font-jp text-2xl text-slate-600 font-bold mb-1">チューン写真なし</div>
+          <p class="text-slate-400 text-sm">Sube fotos de tu suspensión, relación de marchas, motor o aerodinámica.</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3: LIGHTBOX PANTALLA COMPLETA
+       ========================================================= -->
+  <div id="modal-lightbox" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/95 p-4">
+    <button id="btn-close-lightbox" type="button" class="absolute top-4 right-4 text-white/80 hover:text-cyanJdm bg-panel/80 border border-slate-700 rounded-full p-2 transition">
+      <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+    <div class="max-w-5xl max-h-[90vh] flex flex-col items-center">
+      <img id="lightbox-img" src="" alt="Vista ampliada" class="max-w-full max-h-[80vh] object-contain rounded border border-cyanJdm/40 shadow-[0_0_30px_rgba(0,240,255,0.2)]" />
+      <p id="lightbox-caption" class="mt-3 font-mono text-sm text-cyanJdm tracking-wider text-center"></p>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 4: CONFIRMACIÓN PERSONALIZADA (SIN confirm())
+       ========================================================= -->
+  <div id="modal-confirm" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="jdm-card hud-clip w-full max-w-sm p-6 border-arcadeRed/60">
+      <h4 class="font-orbitron font-bold text-white text-lg mb-2">CONFIRMAR ACCIÓN</h4>
+      <p id="confirm-message" class="text-slate-300 text-sm mb-6">¿Estás seguro de eliminar este elemento?</p>
+      <div class="flex justify-end gap-3">
+        <button id="btn-confirm-cancel" type="button" class="px-4 py-2 rounded border border-slate-700 text-slate-300 text-xs font-orbitron hover:bg-slate-800">CANCELAR</button>
+        <button id="btn-confirm-ok" type="button" class="hud-clip-sm px-5 py-2 bg-arcadeRed text-white font-orbitron font-bold text-xs hover:brightness-110">ELIMINAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 6: ACCESO ADMINISTRADOR (FIREBASE AUTH)
+       ========================================================= -->
+  <div id="modal-admin" class="fixed inset-0 z-[75] hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="jdm-card hud-clip w-full max-w-md p-6 border-amberWangan/60 relative">
+      <div class="flex items-center justify-between mb-5 border-b border-slate-800 pb-3">
+        <div>
+          <span class="text-[10px] font-mono text-amberWangan tracking-widest">DRIVER AUTH // 管理者認証</span>
+          <h3 class="font-orbitron font-bold text-lg text-white">PANEL ADMINISTRADOR</h3>
+        </div>
+        <button type="button" class="btn-close-modal text-slate-400 hover:text-arcadeRed p-1" data-modal="modal-admin">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Estado A: Aún no se pegaron las claves de Firebase -->
+      <div id="admin-not-configured" class="hidden space-y-3 text-sm">
+        <div class="p-3.5 rounded bg-amberWangan/10 border border-amberWangan/40 text-amberWangan font-mono text-xs leading-relaxed">
+          MODO LOCAL ACTIVO: Aún faltan tus claves de Firebase en el archivo HTML. Mientras tanto, tus cambios se guardan solo en este navegador.
+        </div>
+        <p class="text-slate-300 text-xs leading-relaxed">
+          Cuando crees tu proyecto gratis en Firebase, pega tu <code class="text-cyanJdm">FIREBASE_CONFIG</code> al inicio del bloque <code class="text-cyanJdm">&lt;script&gt;</code> para activar el guardado en la nube.
+        </p>
+      </div>
+
+      <!-- Estado B: Formulario Login Admin -->
+      <form id="admin-login-form" class="hidden space-y-4">
+        <p class="text-xs text-slate-400">
+          Inicia sesión con tu cuenta de administrador de Firebase para habilitar la creación, edición y subida de fotos en la nube.
+        </p>
+        <div>
+          <label class="block text-xs font-mono text-cyanJdm mb-1">CORREO ADMIN</label>
+          <input type="email" id="admin-email" required autocomplete="email" placeholder="tu-correo@ejemplo.com" class="w-full bg-asphalt border border-slate-700 focus:border-cyanJdm rounded px-3 py-2 text-white text-sm focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono text-amberWangan mb-1">CONTRASEÑA</label>
+          <input type="password" id="admin-password" required autocomplete="current-password" placeholder="••••••••" class="w-full bg-asphalt border border-slate-700 focus:border-amberWangan rounded px-3 py-2 text-white text-sm focus:outline-none" />
+        </div>
+        <div class="pt-1 flex justify-end gap-3">
+          <button type="button" class="btn-close-modal px-4 py-2 rounded border border-slate-700 text-slate-300 text-xs font-orbitron hover:bg-slate-800" data-modal="modal-admin">CANCELAR</button>
+          <button id="btn-admin-submit" type="submit" class="hud-clip-sm px-5 py-2 bg-gradient-to-r from-amberWangan to-arcadeRed text-white font-orbitron font-bold text-xs hover:brightness-110 transition">INICIAR SESIÓN</button>
+        </div>
+      </form>
+
+      <!-- Estado C: Sesión Admin Activa -->
+      <div id="admin-logged-panel" class="hidden space-y-4">
+        <div class="p-4 rounded bg-emerald-500/10 border border-emerald-500/40 flex items-center gap-3">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-telemetry shrink-0"></span>
+          <div class="min-w-0">
+            <span class="block text-[10px] font-mono text-emerald-400 tracking-widest">SESIÓN ADMIN ACTIVA</span>
+            <span id="admin-active-email" class="block font-mono text-xs text-white truncate"></span>
+          </div>
+        </div>
+        <p class="text-xs text-slate-400">
+          Todo lo que subas, edites o borres se sincroniza al instante en Firebase y será visible para todos los visitantes de tu página en Vercel.
+        </p>
+        <div class="flex justify-end gap-3 pt-1">
+          <button type="button" class="btn-close-modal px-4 py-2 rounded border border-slate-700 text-slate-300 text-xs font-orbitron hover:bg-slate-800" data-modal="modal-admin">CERRAR</button>
+          <button id="btn-admin-logout" type="button" class="hud-clip-sm px-5 py-2 bg-arcadeRed text-white font-orbitron font-bold text-xs hover:brightness-110 transition">CERRAR SESIÓN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTENEDOR DE NOTIFICACIONES TOAST -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =========================================================
+       JAVASCRIPT PURO (FIREBASE CLOUD + INDEXEDDB FALLBACK + SPA)
+       ========================================================= -->
+  <script>
+    /*************************************************************************
+     * 0. CONFIGURACIÓN DE FIREBASE (PROYECTO: siwe-2dfc8)
+     *************************************************************************/
+    const FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyBA60JA7zAq3emJj97OxwLXzTtJTKvmMVI',
+      authDomain: 'siwe-2dfc8.firebaseapp.com',
+      projectId: 'siwe-2dfc8',
+      storageBucket: 'siwe-2dfc8.firebasestorage.app',
+      messagingSenderId: '561399568620',
+      appId: '1:561399568620:web:0cd76da3f8a30b83cc6dc9'
+    };
+
+    /*************************************************************************
+     * 1. CAPA DE RESPALDO LOCAL CON INDEXEDDB (SI AÚN NO CONFIGURAS FIREBASE)
+     *************************************************************************/
+    const DB_NAME = 'WanganRecordsMartinDB_v2';
+// ... existing code ... -->
