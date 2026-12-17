@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from kivy.app import App
+from kivy.clock import Clock
 from kivy.lang import Builder
 from kivy.properties import ListProperty, StringProperty
 from kivy.uix.boxlayout import BoxLayout
@@ -16,6 +17,21 @@ EQUIPO_FIJO = (
     ("Dayana Levicoy", "Segundo año"),
     ("Angel Punoñanco", "Primer año"),
 )
+
+
+# =========================================================
+# FUNCIONES AUXILIARES DE VALIDACIÓN
+# =========================================================
+def contar_palabras(texto: str) -> int:
+    return len(texto.split())
+
+
+def contar_letras(texto: str) -> int:
+    return sum(1 for c in texto if c.isalpha())
+
+
+def contiene_numero(texto: str) -> bool:
+    return any(c.isdigit() for c in texto)
 
 
 # =========================================================
@@ -56,7 +72,7 @@ class Diagnostico:
         diagnostico_principal: str,
         codigo_cie10: str,
         triaje: str,
-        reposo_dias: int,
+        reposo_dias: str,
         sintomas: str,
         observaciones: str,
         indicaciones: str,
@@ -100,10 +116,10 @@ class Diagnostico:
             f"Diagnóstico Principal: {self.__diagnostico_principal}\n"
             f"Código CIE-10: {self.__codigo_cie10 or 'No especificado'}\n"
             f"Triaje: {self.__triaje}\n"
-            f"Reposo indicado: {self.__reposo_dias} día(s)\n\n"
-            f"Síntomas:\n{self.__sintomas or 'Ninguno registrado'}\n\n"
-            f"Observaciones:\n{self.__observaciones or 'Sin observaciones'}\n\n"
-            f"Indicaciones:\n{self.__indicaciones or 'Sin indicaciones adicionales'}\n\n"
+            f"Reposo indicado: {self.__reposo_dias}\n\n"
+            f"Síntomas:\n{self.__sintomas}\n\n"
+            f"Observaciones:\n{self.__observaciones}\n\n"
+            f"Indicaciones:\n{self.__indicaciones}\n\n"
             f"Fármacos Prescritos:\n{texto_meds}\n\n"
             f"Integrantes del Equipo:\n{texto_equipo}"
         )
@@ -186,10 +202,10 @@ KV_DIAGNOSTICO = """
         height: self.minimum_height
         spacing: 2
         EtiquetaCampo:
-            text: "Fármaco"
+            text: "Fármaco (>3 palabras)"
         CampoTexto:
             id: txt_farmaco
-            hint_text: "Ej. Paracetamol 500mg"
+            hint_text: "Ej. Paracetamol comprimidos 500 mg"
 
     BoxLayout:
         orientation: 'vertical'
@@ -197,10 +213,10 @@ KV_DIAGNOSTICO = """
         height: self.minimum_height
         spacing: 2
         EtiquetaCampo:
-            text: "Dosis"
+            text: "Dosis (>3 palabras + núm.)"
         CampoTexto:
             id: txt_dosis
-            hint_text: "Ej. 1 comprimido"
+            hint_text: "Ej. Tomar 1 comprimido oral"
 
     BoxLayout:
         orientation: 'vertical'
@@ -208,10 +224,10 @@ KV_DIAGNOSTICO = """
         height: self.minimum_height
         spacing: 2
         EtiquetaCampo:
-            text: "Frecuencia"
+            text: "Frecuencia (>3 palabras + núm.)"
         CampoTexto:
             id: txt_frecuencia
-            hint_text: "Ej. Cada 8 horas"
+            hint_text: "Ej. Cada 8 horas exactas"
 
     BoxLayout:
         orientation: 'vertical'
@@ -219,10 +235,10 @@ KV_DIAGNOSTICO = """
         height: self.minimum_height
         spacing: 2
         EtiquetaCampo:
-            text: "Duración"
+            text: "Días (>3 palabras + núm.)"
         CampoTexto:
             id: txt_duracion
-            hint_text: "Ej. 5 días"
+            hint_text: "Ej. Durante 5 días seguidos"
 
     BoxLayout:
         orientation: 'vertical'
@@ -337,10 +353,11 @@ KV_DIAGNOSTICO = """
                         height: self.minimum_height
                         spacing: 3
                         EtiquetaCampo:
-                            text: "RUT del Médico *"
+                            text: "RUT del Médico * (sin letras)"
                         CampoTexto:
                             id: txt_rut_medico
                             hint_text: "Ej. 15.234.567-8"
+                            on_text: root.filtrar_rut_sin_letras(self, self.text)
 
                     BoxLayout:
                         orientation: 'vertical'
@@ -352,7 +369,7 @@ KV_DIAGNOSTICO = """
                             text: "Nombre del Médico *"
                         CampoTexto:
                             id: txt_nombre_medico
-                            hint_text: "Ej. Dr. Juan Pérez"
+                            hint_text: "Ej. Dr. Juan Pérez (más de 3 caracteres)"
 
                     BoxLayout:
                         orientation: 'vertical'
@@ -381,10 +398,11 @@ KV_DIAGNOSTICO = """
                         height: self.minimum_height
                         spacing: 3
                         EtiquetaCampo:
-                            text: "RUT del Paciente *"
+                            text: "RUT del Paciente * (sin letras)"
                         CampoTexto:
                             id: txt_rut_paciente
                             hint_text: "Ej. 19.876.543-2"
+                            on_text: root.filtrar_rut_sin_letras(self, self.text)
 
                     BoxLayout:
                         orientation: 'vertical'
@@ -396,7 +414,7 @@ KV_DIAGNOSTICO = """
                             text: "Nombre del Paciente *"
                         CampoTexto:
                             id: txt_nombre_paciente
-                            hint_text: "Ej. María González"
+                            hint_text: "Ej. María González (más de 3 caracteres)"
 
                     BoxLayout:
                         orientation: 'vertical'
@@ -405,10 +423,11 @@ KV_DIAGNOSTICO = """
                         height: self.minimum_height
                         spacing: 3
                         EtiquetaCampo:
-                            text: "Box de Atención"
+                            text: "Box de Atención * (solo núm.)"
                         CampoTexto:
                             id: txt_box
-                            hint_text: "Ej. Box 4"
+                            input_filter: 'int'
+                            hint_text: "Ej. 4"
 
             # CUERPO DEL FORMULARIO DE DIAGNÓSTICO
             BoxLayout:
@@ -503,12 +522,10 @@ KV_DIAGNOSTICO = """
                         height: self.minimum_height
                         spacing: 4
                         EtiquetaCampo:
-                            text: "Reposo (Días)"
+                            text: "Reposo (Días) * (mín. 3 letras y núm.)"
                         CampoTexto:
                             id: txt_reposo
-                            text: "0"
-                            input_filter: 'int'
-                            hint_text: "Cantidad de días"
+                            hint_text: "Ej. 5 días"
 
                 BoxLayout:
                     orientation: 'vertical'
@@ -516,10 +533,10 @@ KV_DIAGNOSTICO = """
                     height: self.minimum_height
                     spacing: 4
                     EtiquetaCampo:
-                        text: "Síntomas"
+                        text: "Síntomas * (más de 4 palabras)"
                     CampoMultilinea:
                         id: txt_sintomas
-                        hint_text: "Describe los síntomas presentados por el paciente..."
+                        hint_text: "Describe los síntomas presentados por el paciente (mínimo 5 palabras)..."
 
                 BoxLayout:
                     orientation: 'vertical'
@@ -527,10 +544,10 @@ KV_DIAGNOSTICO = """
                     height: self.minimum_height
                     spacing: 4
                     EtiquetaCampo:
-                        text: "Observaciones"
+                        text: "Observaciones * (más de 4 palabras)"
                     CampoMultilinea:
                         id: txt_observaciones
-                        hint_text: "Notas clínicas adicionales, antecedentes o hallazgos..."
+                        hint_text: "Notas clínicas adicionales, antecedentes o hallazgos (mínimo 5 palabras)..."
 
                 BoxLayout:
                     orientation: 'vertical'
@@ -538,10 +555,10 @@ KV_DIAGNOSTICO = """
                     height: self.minimum_height
                     spacing: 4
                     EtiquetaCampo:
-                        text: "Indicaciones"
+                        text: "Indicaciones * (más de 4 palabras)"
                     CampoMultilinea:
                         id: txt_indicaciones
-                        hint_text: "Cuidados generales, dieta, señales de alarma..."
+                        hint_text: "Cuidados generales, dieta, señales de alarma (mínimo 5 palabras)..."
 
                 # FÁRMACOS DINÁMICOS
                 BoxLayout:
@@ -613,7 +630,7 @@ KV_DIAGNOSTICO = """
                         text: root.mensaje_estado
                         color: root.color_estado
                         size_hint_y: None
-                        height: 26 if (app.es_movil and root.mensaje_estado) else (0 if app.es_movil else 44)
+                        height: 36 if (app.es_movil and root.mensaje_estado) else (0 if app.es_movil else 44)
                         font_size: '13sp'
                         bold: True
                         halign: 'left'
@@ -727,11 +744,35 @@ class DiagnosticoScreen(Screen):
     mensaje_estado = StringProperty("")
     color_estado = ListProperty([0.12, 0.55, 0.32, 1])
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._filtrando_rut = False
+
     def inicializar(self) -> None:
         if not self.ids.contenedor_farmacos.children:
             self.agregar_farmaco()
         self.cargar_integrantes_fijos()
         self.mensaje_estado = ""
+
+    def filtrar_rut_sin_letras(self, txt_ctrl, texto: str) -> None:
+        """Elimina cualquier letra en tiempo real y deja solo dígitos, puntos y guion."""
+        if self._filtrando_rut:
+            return
+        limpio = "".join(c for c in texto if c.isdigit() or c in ".-")
+        if limpio != texto:
+            self._filtrando_rut = True
+            txt_ctrl.text = limpio
+            Clock.schedule_once(
+                lambda _dt: setattr(txt_ctrl, "cursor", (len(limpio), 0)), 0
+            )
+            self._filtrando_rut = False
+
+    @staticmethod
+    def _es_rut_valido_sin_letras(rut: str) -> bool:
+        if not rut or any(c.isalpha() for c in rut):
+            return False
+        digitos = [c for c in rut if c.isdigit()]
+        return 7 <= len(digitos) <= 9
 
     def cargar_integrantes_fijos(self) -> None:
         contenedor = self.ids.contenedor_integrantes_fijos
@@ -777,7 +818,7 @@ class DiagnosticoScreen(Screen):
         self.ids.txt_diagnostico.text = ""
         self.ids.txt_cie10.text = ""
         self.ids.spn_triaje.text = "Nivel 3 - Urgencia"
-        self.ids.txt_reposo.text = "0"
+        self.ids.txt_reposo.text = ""
         self.ids.txt_sintomas.text = ""
         self.ids.txt_observaciones.text = ""
         self.ids.txt_indicaciones.text = ""
@@ -791,26 +832,81 @@ class DiagnosticoScreen(Screen):
         nombre_medico = self.ids.txt_nombre_medico.text.strip()
         rut_paciente = self.ids.txt_rut_paciente.text.strip()
         nombre_paciente = self.ids.txt_nombre_paciente.text.strip()
+        box_atencion = self.ids.txt_box.text.strip()
         diagnostico_principal = self.ids.txt_diagnostico.text.strip()
+        reposo_dias = self.ids.txt_reposo.text.strip()
+        sintomas = self.ids.txt_sintomas.text.strip()
+        observaciones = self.ids.txt_observaciones.text.strip()
+        indicaciones = self.ids.txt_indicaciones.text.strip()
 
-        if not rut_medico:
-            self.mostrar_estado("Error: ingresa el RUT del Médico.", error=True)
+        # 1. Validación de RUT (sin letras y con cantidad válida de dígitos)
+        if not self._es_rut_valido_sin_letras(rut_medico):
+            self.mostrar_estado(
+                "Error: RUT del Médico inválido (no permite letras, 7 a 9 dígitos).",
+                error=True,
+            )
             return
-        if not nombre_medico:
-            self.mostrar_estado("Error: ingresa el Nombre del Médico.", error=True)
+        if not self._es_rut_valido_sin_letras(rut_paciente):
+            self.mostrar_estado(
+                "Error: RUT del Paciente inválido (no permite letras, 7 a 9 dígitos).",
+                error=True,
+            )
             return
-        if not rut_paciente:
-            self.mostrar_estado("Error: ingresa el RUT del Paciente.", error=True)
+
+        # 2. Validación de nombres (mayor a 3 caracteres)
+        if len(nombre_medico) <= 3:
+            self.mostrar_estado(
+                "Error: el Nombre del Médico debe tener más de 3 caracteres.",
+                error=True,
+            )
             return
-        if not nombre_paciente:
-            self.mostrar_estado("Error: ingresa el Nombre del Paciente.", error=True)
+        if len(nombre_paciente) <= 3:
+            self.mostrar_estado(
+                "Error: el Nombre del Paciente debe tener más de 3 caracteres.",
+                error=True,
+            )
             return
+
+        # 3. Validación de Box (solo números)
+        if not box_atencion or not box_atencion.isdigit():
+            self.mostrar_estado(
+                "Error: el Box de Atención debe contener solo números.",
+                error=True,
+            )
+            return
+
+        # 4. Validación de Diagnóstico Principal
         if not diagnostico_principal:
             self.mostrar_estado("Error: ingresa el Diagnóstico Principal.", error=True)
             return
 
-        texto_reposo = self.ids.txt_reposo.text.strip()
-        reposo_dias = int(texto_reposo) if texto_reposo.isdigit() else 0
+        # 5. Validación de Reposo (mínimo 3 letras y al menos un número)
+        if contar_letras(reposo_dias) < 3 or not contiene_numero(reposo_dias):
+            self.mostrar_estado(
+                "Error: Reposo (Días) debe incluir al menos 3 letras y números (ej. '5 días').",
+                error=True,
+            )
+            return
+
+        # 6. Validación de Síntomas, Observaciones e Indicaciones (> 4 palabras)
+        if contar_palabras(sintomas) <= 4:
+            self.mostrar_estado(
+                "Error: Síntomas debe tener más de 4 palabras.",
+                error=True,
+            )
+            return
+        if contar_palabras(observaciones) <= 4:
+            self.mostrar_estado(
+                "Error: Observaciones debe tener más de 4 palabras.",
+                error=True,
+            )
+            return
+        if contar_palabras(indicaciones) <= 4:
+            self.mostrar_estado(
+                "Error: Indicaciones debe tener más de 4 palabras.",
+                error=True,
+            )
+            return
 
         registro = Diagnostico(
             rut_medico=rut_medico,
@@ -818,33 +914,48 @@ class DiagnosticoScreen(Screen):
             rut_paciente=rut_paciente,
             nombre_paciente=nombre_paciente,
             fecha_actual=self.ids.txt_fecha.text.strip(),
-            box_atencion=self.ids.txt_box.text.strip(),
+            box_atencion=box_atencion,
             diagnostico_principal=diagnostico_principal,
             codigo_cie10=self.ids.txt_cie10.text.strip(),
             triaje=self.ids.spn_triaje.text,
             reposo_dias=reposo_dias,
-            sintomas=self.ids.txt_sintomas.text.strip(),
-            observaciones=self.ids.txt_observaciones.text.strip(),
-            indicaciones=self.ids.txt_indicaciones.text.strip(),
+            sintomas=sintomas,
+            observaciones=observaciones,
+            indicaciones=indicaciones,
         )
 
+        # 7. Validación de Prescripción de Fármacos
         for idx, fila in enumerate(
             reversed(self.ids.contenedor_farmacos.children), start=1
         ):
             datos = fila.obtener_datos()
             if any(datos.values()):
-                if not datos["farmaco"]:
+                if contar_palabras(datos["farmaco"]) <= 3:
                     self.mostrar_estado(
-                        f"Error: falta el nombre del fármaco en la fila #{idx}.",
+                        f"Error (Fármaco #{idx}): el nombre del fármaco debe tener más de 3 palabras.",
                         error=True,
                     )
                     return
+
+                for etiqueta, clave in (
+                    ("Dosis", "dosis"),
+                    ("Frecuencia", "frecuencia"),
+                    ("Días/Duración", "duracion"),
+                ):
+                    valor = datos[clave]
+                    if contar_palabras(valor) <= 3 or not contiene_numero(valor):
+                        self.mostrar_estado(
+                            f"Error (Fármaco #{idx}): {etiqueta} debe tener más de 3 palabras e incluir números.",
+                            error=True,
+                        )
+                        return
+
                 registro.prescribir_medicamento(
                     MedicamentoPrescrito(
                         farmaco=datos["farmaco"],
-                        dosis=datos["dosis"] or "Según indicación",
-                        frecuencia=datos["frecuencia"] or "Según indicación",
-                        duracion=datos["duracion"] or "Según indicación",
+                        dosis=datos["dosis"],
+                        frecuencia=datos["frecuencia"],
+                        duracion=datos["duracion"],
                     )
                 )
 
