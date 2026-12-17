@@ -1,9 +1,8 @@
 from datetime import datetime
 
 from kivy.app import App
-from kivy.clock import Clock
 from kivy.lang import Builder
-from kivy.properties import ListProperty, StringProperty
+from kivy.properties import BooleanProperty, ListProperty, StringProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
@@ -18,169 +17,117 @@ EQUIPO_FIJO = (
     ("Angel Punoñanco", "Primer año"),
 )
 
-
-# =========================================================
-# FUNCIONES AUXILIARES DE VALIDACIÓN
-# =========================================================
-def contar_palabras(texto: str) -> int:
-    return len(texto.split())
-
-
-def contar_letras(texto: str) -> int:
-    return sum(1 for c in texto if c.isalpha())
-
-
-def contiene_numero(texto: str) -> bool:
-    return any(c.isdigit() for c in texto)
-
-
-# =========================================================
-# MODELO DE DOMINIO DE DIAGNÓSTICO
-# =========================================================
-class MedicamentoPrescrito:
-    def __init__(self, farmaco: str, dosis: str, frecuencia: str, duracion: str):
-        self.__farmaco = farmaco
-        self.__dosis = dosis
-        self.__frecuencia = frecuencia
-        self.__duracion = duracion
-
-    def obtener_detalle(self) -> str:
-        return (
-            f"- {self.__farmaco} | Dosis: {self.__dosis} | "
-            f"Frecuencia: {self.__frecuencia} | Duración: {self.__duracion}"
-        )
-
-
-class IntegranteEquipo:
-    def __init__(self, nombre: str, anio_cursa: str):
-        self.__nombre = nombre
-        self.__anio_cursa = anio_cursa
-
-    def obtener_detalle(self) -> str:
-        return f"- {self.__nombre} — {self.__anio_cursa}"
+es_rut_valido = lambda r: bool(r) and all(c.isdigit() or c in ".-" for c in r) and 7 <= sum(c.isdigit() for c in r) <= 9
+palabras = lambda t: len(t.split())
+letras = lambda t: sum(c.isalpha() for c in t)
+tiene_num = lambda t: any(c.isdigit() for c in t)
 
 
 class Diagnostico:
-    def __init__(
-        self,
-        rut_medico: str,
-        nombre_medico: str,
-        rut_paciente: str,
-        nombre_paciente: str,
-        fecha_actual: str,
-        box_atencion: str,
-        diagnostico_principal: str,
-        codigo_cie10: str,
-        triaje: str,
-        reposo_dias: str,
-        sintomas: str,
-        observaciones: str,
-        indicaciones: str,
-    ):
-        self.__rut_medico = rut_medico
-        self.__nombre_medico = nombre_medico
-        self.__rut_paciente = rut_paciente
-        self.__nombre_paciente = nombre_paciente
-        self.__fecha_actual = fecha_actual
-        self.__box_atencion = box_atencion
-        self.__diagnostico_principal = diagnostico_principal
-        self.__codigo_cie10 = codigo_cie10
-        self.__triaje = triaje
-        self.__reposo_dias = reposo_dias
-        self.__sintomas = sintomas
-        self.__observaciones = observaciones
-        self.__indicaciones = indicaciones
-        self.__medicamentos: list[MedicamentoPrescrito] = []
-        self.__integrantes_equipo: list[IntegranteEquipo] = [
-            IntegranteEquipo(nombre, anio) for nombre, anio in EQUIPO_FIJO
-        ]
-
-    def prescribir_medicamento(self, medicamento: MedicamentoPrescrito) -> None:
-        self.__medicamentos.append(medicamento)
+    def __init__(self, datos: dict[str, str], medicamentos: list[dict[str, str]]):
+        self.__datos = datos
+        self.__medicamentos = medicamentos
 
     def generar_documento(self) -> str:
-        if self.__medicamentos:
-            texto_meds = "\n".join(m.obtener_detalle() for m in self.__medicamentos)
-        else:
-            texto_meds = "- Sin fármacos prescritos"
-
-        texto_equipo = "\n".join(
-            i.obtener_detalle() for i in self.__integrantes_equipo
-        )
-
+        d = self.__datos
+        meds = "\n".join(
+            f"- {m['farmaco']} | Dosis: {m['dosis']} | Frecuencia: {m['frecuencia']} | Duración: {m['duracion']}"
+            for m in self.__medicamentos
+        ) or "- Sin fármacos prescritos"
+        equipo = "\n".join(f"- {n} — {a}" for n, a in EQUIPO_FIJO)
         return (
-            f"Médico: {self.__nombre_medico or 'No especificado'} (RUT: {self.__rut_medico or 'No especificado'})\n"
-            f"Paciente: {self.__nombre_paciente or 'No especificado'} (RUT: {self.__rut_paciente or 'No especificado'})\n"
-            f"Fecha: {self.__fecha_actual}   |   Box: {self.__box_atencion or 'No especificado'}\n"
-            f"{'-' * 52}\n"
-            f"Diagnóstico Principal: {self.__diagnostico_principal}\n"
-            f"Código CIE-10: {self.__codigo_cie10 or 'No especificado'}\n"
-            f"Triaje: {self.__triaje}\n"
-            f"Reposo indicado: {self.__reposo_dias}\n\n"
-            f"Síntomas:\n{self.__sintomas}\n\n"
-            f"Observaciones:\n{self.__observaciones}\n\n"
-            f"Indicaciones:\n{self.__indicaciones}\n\n"
-            f"Fármacos Prescritos:\n{texto_meds}\n\n"
-            f"Integrantes del Equipo:\n{texto_equipo}"
+            f"Médico: {d['nombre_medico']} (RUT: {d['rut_medico']})\n"
+            f"Paciente: {d['nombre_paciente']} (RUT: {d['rut_paciente']})\n"
+            f"Fecha: {d['fecha']}   |   Box: {d['box']}\n{'-' * 52}\n"
+            f"Diagnóstico Principal: {d['diagnostico']}\n"
+            f"Código CIE-10: {d['cie10'] or 'No especificado'}\n"
+            f"Triaje: {d['triaje']}\nReposo indicado: {d['reposo']}\n\n"
+            f"Síntomas:\n{d['sintomas']}\n\nObservaciones:\n{d['observaciones']}\n\n"
+            f"Indicaciones:\n{d['indicaciones']}\n\n"
+            f"Fármacos Prescritos:\n{meds}\n\nIntegrantes del Equipo:\n{equipo}"
         )
 
 
-# =========================================================
-# INTERFAZ KV DE DIAGNÓSTICO
-# =========================================================
 KV_DIAGNOSTICO = """
-<EtiquetaCampo@Label>:
+<Tarjeta@BoxLayout>:
+    orientation: 'vertical'
     size_hint_y: None
-    height: max(22, int(app.tamano_letra * 1.5))
-    font_size: f'{max(11, int(app.tamano_letra) - 1)}sp'
-    bold: True
-    color: app.color_texto
-    halign: 'left'
-    valign: 'middle'
-    text_size: self.size
-
-<CampoTexto@TextInput>:
-    multiline: False
-    size_hint_y: None
-    height: max(38, int(app.tamano_letra * 2.55))
-    padding: [10, 8, 10, 8]
-    font_size: f'{int(app.tamano_letra)}sp'
-    background_normal: ''
-    background_active: ''
-    background_color: app.color_input
-    foreground_color: app.color_texto
-    hint_text_color: app.color_texto_suave
-    cursor_color: 0.16, 0.56, 0.94, 1
-    canvas.after:
+    height: self.minimum_height
+    padding: 14 if app.es_movil else 18
+    spacing: 12
+    canvas.before:
         Color:
-            rgba: (0.16, 0.56, 0.94, 1) if self.focus else app.color_borde
-        Line:
-            rectangle: (self.x, self.y, self.width, self.height)
-            width: 1.3 if self.focus else 1.0
-
-<CampoMultilinea@TextInput>:
-    multiline: True
-    size_hint_y: None
-    height: max(76, int(app.tamano_letra * 5.2))
-    padding: [10, 8, 10, 8]
-    font_size: f'{int(app.tamano_letra)}sp'
-    background_normal: ''
-    background_active: ''
-    background_color: app.color_input
-    foreground_color: app.color_texto
-    hint_text_color: app.color_texto_suave
-    cursor_color: 0.16, 0.56, 0.94, 1
-    canvas.after:
+            rgba: app.color_tarjeta
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [12]
         Color:
-            rgba: (0.16, 0.56, 0.94, 1) if self.focus else app.color_borde
+            rgba: app.color_borde
         Line:
-            rectangle: (self.x, self.y, self.width, self.height)
-            width: 1.3 if self.focus else 1.0
+            rounded_rectangle: (self.x, self.y, self.width, self.height, 12)
+            width: 1.2
+
+<FilaCampos@BoxLayout>:
+    orientation: 'vertical' if app.es_movil else 'horizontal'
+    size_hint_y: None
+    height: self.minimum_height
+    spacing: 10 if app.es_movil else 14
+
+<CampoValidado>:
+    orientation: 'vertical'
+    size_hint_y: None
+    height: self.minimum_height
+    pos_hint: {'top': 1}
+    spacing: 3
+    Label:
+        text: root.etiqueta
+        size_hint_y: None
+        height: max(20, int(app.tamano_letra * 1.45))
+        font_size: f'{max(11, int(app.tamano_letra) - 1)}sp'
+        bold: True
+        color: app.color_texto
+        halign: 'left'
+        valign: 'middle'
+        text_size: self.size
+    TextInput:
+        id: inp
+        text: root.texto_inicial
+        multiline: root.multilinea
+        readonly: root.solo_lectura
+        hint_text: root.hint
+        size_hint_y: None
+        height: max(76, int(app.tamano_letra * 5.2)) if root.multilinea else max(38, int(app.tamano_letra * 2.55))
+        padding: [10, 8]
+        font_size: f'{int(app.tamano_letra)}sp'
+        background_normal: ''
+        background_active: ''
+        background_color: app.color_tarjeta_alt if root.solo_lectura else app.color_input
+        foreground_color: app.color_texto
+        hint_text_color: app.color_texto_suave
+        cursor_color: 0.16, 0.56, 0.94, 1
+        on_text: root.error = ""
+        canvas.after:
+            Color:
+                rgba: (0.88, 0.24, 0.26, 1) if root.error else ((0.16, 0.56, 0.94, 1) if self.focus else app.color_borde)
+            Line:
+                rectangle: (self.x, self.y, self.width, self.height)
+                width: 1.4 if (self.focus or root.error) else 1.0
+    Label:
+        text: root.error
+        size_hint_y: None
+        height: (self.texture_size[1] + 2) if root.error else 0
+        opacity: 1 if root.error else 0
+        font_size: '11sp'
+        color: 0.92, 0.28, 0.30, 1
+        halign: 'left'
+        valign: 'top'
+        text_size: (self.width, None)
 
 <FilaFarmaco>:
     orientation: 'vertical' if app.es_movil else 'horizontal'
     size_hint_y: None
-    height: self.minimum_height if app.es_movil else max(76, int(app.tamano_letra * 4.5) + 18)
+    height: self.minimum_height
     padding: [10, 8]
     spacing: 10
     canvas.before:
@@ -195,61 +142,32 @@ KV_DIAGNOSTICO = """
         Line:
             rounded_rectangle: (self.x, self.y, self.width, self.height, 8)
             width: 1.0
-
+    CampoValidado:
+        id: farmaco
+        etiqueta: "Fármaco"
+        hint: "Ej. Paracetamol comprimidos 500 mg"
+    CampoValidado:
+        id: dosis
+        etiqueta: "Dosis"
+        hint: "Ej. Tomar 1 comprimido oral"
+    CampoValidado:
+        id: frecuencia
+        etiqueta: "Frecuencia"
+        hint: "Ej. Cada 8 horas exactas"
+    CampoValidado:
+        id: duracion
+        etiqueta: "Duración"
+        hint: "Ej. Durante 5 días seguidos"
     BoxLayout:
         orientation: 'vertical'
-        size_hint_y: None
-        height: self.minimum_height
-        spacing: 2
-        EtiquetaCampo:
-            text: "Fármaco (>3 palabras)"
-        CampoTexto:
-            id: txt_farmaco
-            hint_text: "Ej. Paracetamol comprimidos 500 mg"
-
-    BoxLayout:
-        orientation: 'vertical'
-        size_hint_y: None
-        height: self.minimum_height
-        spacing: 2
-        EtiquetaCampo:
-            text: "Dosis (>3 palabras + núm.)"
-        CampoTexto:
-            id: txt_dosis
-            hint_text: "Ej. Tomar 1 comprimido oral"
-
-    BoxLayout:
-        orientation: 'vertical'
-        size_hint_y: None
-        height: self.minimum_height
-        spacing: 2
-        EtiquetaCampo:
-            text: "Frecuencia (>3 palabras + núm.)"
-        CampoTexto:
-            id: txt_frecuencia
-            hint_text: "Ej. Cada 8 horas exactas"
-
-    BoxLayout:
-        orientation: 'vertical'
-        size_hint_y: None
-        height: self.minimum_height
-        spacing: 2
-        EtiquetaCampo:
-            text: "Días (>3 palabras + núm.)"
-        CampoTexto:
-            id: txt_duracion
-            hint_text: "Ej. Durante 5 días seguidos"
-
-    BoxLayout:
-        orientation: 'vertical'
-        size_hint_x: 1 if app.es_movil else None
+        size_hint: (1 if app.es_movil else None, None)
         width: 40
-        size_hint_y: None
         height: self.minimum_height
-        spacing: 2
+        pos_hint: {'top': 1}
+        spacing: 3
         Label:
             size_hint_y: None
-            height: 0 if app.es_movil else max(22, int(app.tamano_letra * 1.5))
+            height: 0 if app.es_movil else max(20, int(app.tamano_letra * 1.45))
         Button:
             text: "Eliminar fármaco" if app.es_movil else "X"
             bold: True
@@ -279,7 +197,6 @@ KV_DIAGNOSTICO = """
         Line:
             rounded_rectangle: (self.x, self.y, self.width, self.height, 8)
             width: 1.0
-
     Label:
         text: root.nombre
         font_size: f'{max(12, int(app.tamano_letra) - 1)}sp' if app.es_movil else f'{int(app.tamano_letra)}sp'
@@ -288,7 +205,6 @@ KV_DIAGNOSTICO = """
         halign: 'left'
         valign: 'middle'
         text_size: self.size
-
     Label:
         text: root.anio_cursa
         size_hint_x: None
@@ -320,188 +236,75 @@ KV_DIAGNOSTICO = """
             padding: [12, 12, 12, 20] if app.es_movil else [20, 14, 20, 24]
             spacing: 14
 
-            # CABECERA: RUT + NOMBRE (MÉDICO/PACIENTE) + FECHA/BOX
-            BoxLayout:
-                orientation: 'vertical'
-                size_hint_y: None
-                height: self.minimum_height
-                padding: 14 if app.es_movil else 18
-                spacing: 12
-                canvas.before:
-                    Color:
-                        rgba: app.color_tarjeta
-                    RoundedRectangle:
-                        pos: self.pos
-                        size: self.size
-                        radius: [12]
-                    Color:
-                        rgba: app.color_borde
-                    Line:
-                        rounded_rectangle: (self.x, self.y, self.width, self.height, 12)
-                        width: 1.2
-
-                BoxLayout:
-                    orientation: 'vertical' if app.es_movil else 'horizontal'
-                    size_hint_y: None
-                    height: self.minimum_height if app.es_movil else max(63, int(app.tamano_letra * 4.3))
-                    spacing: 10 if app.es_movil else 14
-
-                    BoxLayout:
-                        orientation: 'vertical'
+            Tarjeta:
+                FilaCampos:
+                    CampoValidado:
+                        id: rut_medico
                         size_hint_x: 1 if app.es_movil else 0.85
-                        size_hint_y: None
-                        height: self.minimum_height
-                        spacing: 3
-                        EtiquetaCampo:
-                            text: "RUT del Médico * (sin letras)"
-                        CampoTexto:
-                            id: txt_rut_medico
-                            hint_text: "Ej. 15.234.567-8"
-                            on_text: root.filtrar_rut_sin_letras(self, self.text)
-
-                    BoxLayout:
-                        orientation: 'vertical'
+                        etiqueta: "RUT del Médico *"
+                        hint: "Ej. 15.234.567-8"
+                    CampoValidado:
+                        id: nombre_medico
                         size_hint_x: 1 if app.es_movil else 1.45
-                        size_hint_y: None
-                        height: self.minimum_height
-                        spacing: 3
-                        EtiquetaCampo:
-                            text: "Nombre del Médico *"
-                        CampoTexto:
-                            id: txt_nombre_medico
-                            hint_text: "Ej. Dr. Juan Pérez (más de 3 caracteres)"
-
-                    BoxLayout:
-                        orientation: 'vertical'
+                        etiqueta: "Nombre del Médico *"
+                        hint: "Ej. Dr. Juan Pérez"
+                    CampoValidado:
+                        id: fecha
                         size_hint_x: 1 if app.es_movil else 0.75
-                        size_hint_y: None
-                        height: self.minimum_height
-                        spacing: 3
-                        EtiquetaCampo:
-                            text: "Fecha Actual"
-                        CampoTexto:
-                            id: txt_fecha
-                            text: app.fecha_hoy
-                            readonly: True
-                            background_color: app.color_tarjeta_alt
+                        etiqueta: "Fecha Actual"
+                        texto_inicial: app.fecha_hoy
+                        solo_lectura: True
 
-                BoxLayout:
-                    orientation: 'vertical' if app.es_movil else 'horizontal'
-                    size_hint_y: None
-                    height: self.minimum_height if app.es_movil else max(63, int(app.tamano_letra * 4.3))
-                    spacing: 10 if app.es_movil else 14
-
-                    BoxLayout:
-                        orientation: 'vertical'
+                FilaCampos:
+                    CampoValidado:
+                        id: rut_paciente
                         size_hint_x: 1 if app.es_movil else 0.85
-                        size_hint_y: None
-                        height: self.minimum_height
-                        spacing: 3
-                        EtiquetaCampo:
-                            text: "RUT del Paciente * (sin letras)"
-                        CampoTexto:
-                            id: txt_rut_paciente
-                            hint_text: "Ej. 19.876.543-2"
-                            on_text: root.filtrar_rut_sin_letras(self, self.text)
-
-                    BoxLayout:
-                        orientation: 'vertical'
+                        etiqueta: "RUT del Paciente *"
+                        hint: "Ej. 19.876.543-2"
+                    CampoValidado:
+                        id: nombre_paciente
                         size_hint_x: 1 if app.es_movil else 1.45
-                        size_hint_y: None
-                        height: self.minimum_height
-                        spacing: 3
-                        EtiquetaCampo:
-                            text: "Nombre del Paciente *"
-                        CampoTexto:
-                            id: txt_nombre_paciente
-                            hint_text: "Ej. María González (más de 3 caracteres)"
-
-                    BoxLayout:
-                        orientation: 'vertical'
+                        etiqueta: "Nombre del Paciente *"
+                        hint: "Ej. María González"
+                    CampoValidado:
+                        id: box
                         size_hint_x: 1 if app.es_movil else 0.75
-                        size_hint_y: None
-                        height: self.minimum_height
-                        spacing: 3
-                        EtiquetaCampo:
-                            text: "Box de Atención * (solo núm.)"
-                        CampoTexto:
-                            id: txt_box
-                            input_filter: 'int'
-                            hint_text: "Ej. 4"
+                        etiqueta: "Box de Atención"
+                        hint: "Ej. 4"
 
-            # CUERPO DEL FORMULARIO DE DIAGNÓSTICO
-            BoxLayout:
-                orientation: 'vertical'
-                size_hint_y: None
-                height: self.minimum_height
-                padding: 14 if app.es_movil else 20
-                spacing: 14
-                canvas.before:
-                    Color:
-                        rgba: app.color_tarjeta
-                    RoundedRectangle:
-                        pos: self.pos
-                        size: self.size
-                        radius: [12]
-                    Color:
-                        rgba: app.color_borde
-                    Line:
-                        rounded_rectangle: (self.x, self.y, self.width, self.height, 12)
-                        width: 1.2
-
-                BoxLayout:
-                    orientation: 'vertical' if app.es_movil else 'horizontal'
-                    size_hint_y: None
-                    height: self.minimum_height if app.es_movil else max(64, int(app.tamano_letra * 4.4))
-                    spacing: 12 if app.es_movil else 18
-
-                    BoxLayout:
-                        orientation: 'vertical'
-                        size_hint_y: None
-                        height: self.minimum_height
-                        spacing: 4
-                        EtiquetaCampo:
-                            text: "Diagnóstico Principal *"
-                        CampoTexto:
-                            id: txt_diagnostico
-                            hint_text: "Ej. Infección respiratoria aguda"
-
-                    BoxLayout:
-                        orientation: 'vertical'
+            Tarjeta:
+                FilaCampos:
+                    CampoValidado:
+                        id: diagnostico
+                        etiqueta: "Diagnóstico Principal *"
+                        hint: "Ej. Infección respiratoria aguda"
+                    CampoValidado:
+                        id: cie10
                         size_hint_x: 1 if app.es_movil else 0.65
-                        size_hint_y: None
-                        height: self.minimum_height
-                        spacing: 4
-                        EtiquetaCampo:
-                            text: "Código CIE-10"
-                        CampoTexto:
-                            id: txt_cie10
-                            hint_text: "Ej. J06.9"
+                        etiqueta: "Código CIE-10"
+                        hint: "Ej. J06.9"
 
-                BoxLayout:
-                    orientation: 'vertical' if app.es_movil else 'horizontal'
-                    size_hint_y: None
-                    height: self.minimum_height if app.es_movil else max(64, int(app.tamano_letra * 4.4))
-                    spacing: 12 if app.es_movil else 18
-
+                FilaCampos:
                     BoxLayout:
                         orientation: 'vertical'
                         size_hint_y: None
                         height: self.minimum_height
-                        spacing: 4
-                        EtiquetaCampo:
+                        pos_hint: {'top': 1}
+                        spacing: 3
+                        Label:
                             text: "Triaje"
+                            size_hint_y: None
+                            height: max(20, int(app.tamano_letra * 1.45))
+                            font_size: f'{max(11, int(app.tamano_letra) - 1)}sp'
+                            bold: True
+                            color: app.color_texto
+                            halign: 'left'
+                            valign: 'middle'
+                            text_size: self.size
                         Spinner:
-                            id: spn_triaje
+                            id: triaje
                             text: "Nivel 3 - Urgencia"
-                            values:
-                                [
-                                "Nivel 1 - Resucitación",
-                                "Nivel 2 - Emergencia",
-                                "Nivel 3 - Urgencia",
-                                "Nivel 4 - Menos Urgente",
-                                "Nivel 5 - No Urgente",
-                                ]
+                            values: ["Nivel 1 - Resucitación", "Nivel 2 - Emergencia", "Nivel 3 - Urgencia", "Nivel 4 - Menos Urgente", "Nivel 5 - No Urgente"]
                             size_hint_y: None
                             height: max(38, int(app.tamano_letra * 2.55))
                             font_size: f'{int(app.tamano_letra)}sp'
@@ -514,137 +317,84 @@ KV_DIAGNOSTICO = """
                                 Line:
                                     rectangle: (self.x, self.y, self.width, self.height)
                                     width: 1.0
-
-                    BoxLayout:
-                        orientation: 'vertical'
+                    CampoValidado:
+                        id: reposo
                         size_hint_x: 1 if app.es_movil else 0.65
+                        etiqueta: "Reposo (Días)"
+                        hint: "Ej. 5 días"
+
+                CampoValidado:
+                    id: sintomas
+                    etiqueta: "Síntomas"
+                    hint: "Describe los síntomas presentados por el paciente..."
+                    multilinea: True
+                CampoValidado:
+                    id: observaciones
+                    etiqueta: "Observaciones"
+                    hint: "Notas clínicas adicionales, antecedentes o hallazgos..."
+                    multilinea: True
+                CampoValidado:
+                    id: indicaciones
+                    etiqueta: "Indicaciones"
+                    hint: "Cuidados generales, dieta, señales de alarma..."
+                    multilinea: True
+
+                FilaCampos:
+                    Label:
+                        text: "Prescripción de Fármacos"
                         size_hint_y: None
-                        height: self.minimum_height
-                        spacing: 4
-                        EtiquetaCampo:
-                            text: "Reposo (Días) * (mín. 3 letras y núm.)"
-                        CampoTexto:
-                            id: txt_reposo
-                            hint_text: "Ej. 5 días"
-
-                BoxLayout:
-                    orientation: 'vertical'
-                    size_hint_y: None
-                    height: self.minimum_height
-                    spacing: 4
-                    EtiquetaCampo:
-                        text: "Síntomas * (más de 4 palabras)"
-                    CampoMultilinea:
-                        id: txt_sintomas
-                        hint_text: "Describe los síntomas presentados por el paciente (mínimo 5 palabras)..."
-
-                BoxLayout:
-                    orientation: 'vertical'
-                    size_hint_y: None
-                    height: self.minimum_height
-                    spacing: 4
-                    EtiquetaCampo:
-                        text: "Observaciones * (más de 4 palabras)"
-                    CampoMultilinea:
-                        id: txt_observaciones
-                        hint_text: "Notas clínicas adicionales, antecedentes o hallazgos (mínimo 5 palabras)..."
-
-                BoxLayout:
-                    orientation: 'vertical'
-                    size_hint_y: None
-                    height: self.minimum_height
-                    spacing: 4
-                    EtiquetaCampo:
-                        text: "Indicaciones * (más de 4 palabras)"
-                    CampoMultilinea:
-                        id: txt_indicaciones
-                        hint_text: "Cuidados generales, dieta, señales de alarma (mínimo 5 palabras)..."
-
-                # FÁRMACOS DINÁMICOS
-                BoxLayout:
-                    orientation: 'vertical'
-                    size_hint_y: None
-                    height: self.minimum_height
-                    padding: [0, 8, 0, 0]
-                    spacing: 10
-
+                        height: 30 if app.es_movil else 38
+                        font_size: f'{int(app.tamano_letra) + 1}sp'
+                        bold: True
+                        color: app.color_texto
+                        halign: 'left'
+                        valign: 'middle'
+                        text_size: self.size
                     BoxLayout:
-                        orientation: 'vertical' if app.es_movil else 'horizontal'
-                        size_hint_y: None
-                        height: self.minimum_height if app.es_movil else 38
-                        spacing: 8
-
-                        Label:
-                            text: "Prescripción de Fármacos"
-                            size_hint_y: None
-                            height: 30 if app.es_movil else 38
-                            font_size: f'{int(app.tamano_letra) + 1}sp'
-                            bold: True
-                            color: app.color_texto
-                            halign: 'left'
-                            valign: 'middle'
-                            text_size: self.size
-
-                        BoxLayout:
-                            orientation: 'horizontal'
-                            size_hint_x: 1 if app.es_movil else None
-                            width: 305
-                            size_hint_y: None
-                            height: 38
-                            spacing: 10
-
-                            Button:
-                                text: "+ Añadir fármaco"
-                                bold: True
-                                font_size: '13sp'
-                                background_normal: ''
-                                background_color: 0.12, 0.62, 0.42, 1
-                                color: 1, 1, 1, 1
-                                on_release: root.agregar_farmaco()
-
-                            Button:
-                                text: "- Borrar último"
-                                bold: True
-                                font_size: '13sp'
-                                background_normal: ''
-                                background_color: 0.84, 0.28, 0.30, 1
-                                color: 1, 1, 1, 1
-                                on_release: root.borrar_ultimo_farmaco()
-
-                    BoxLayout:
-                        id: contenedor_farmacos
-                        orientation: 'vertical'
-                        size_hint_y: None
-                        height: self.minimum_height
+                        size_hint: (1 if app.es_movil else None, None)
+                        width: 305
+                        height: 38
                         spacing: 10
+                        Button:
+                            text: "+ Añadir fármaco"
+                            bold: True
+                            font_size: '13sp'
+                            background_normal: ''
+                            background_color: 0.12, 0.62, 0.42, 1
+                            color: 1, 1, 1, 1
+                            on_release: root.agregar_farmaco()
+                        Button:
+                            text: "- Borrar último"
+                            bold: True
+                            font_size: '13sp'
+                            background_normal: ''
+                            background_color: 0.84, 0.28, 0.30, 1
+                            color: 1, 1, 1, 1
+                            on_release: root.borrar_ultimo_farmaco()
 
-                # ACCIONES Y ESTADO
                 BoxLayout:
-                    orientation: 'vertical' if app.es_movil else 'horizontal'
+                    id: contenedor_farmacos
+                    orientation: 'vertical'
                     size_hint_y: None
-                    height: self.minimum_height if app.es_movil else 44
+                    height: self.minimum_height
                     spacing: 10
-                    padding: [0, 10, 0, 0]
 
+                FilaCampos:
                     Label:
                         text: root.mensaje_estado
                         color: root.color_estado
                         size_hint_y: None
-                        height: 36 if (app.es_movil and root.mensaje_estado) else (0 if app.es_movil else 44)
+                        height: 28 if (app.es_movil and root.mensaje_estado) else (0 if app.es_movil else 44)
                         font_size: '13sp'
                         bold: True
                         halign: 'left'
                         valign: 'middle'
                         text_size: self.size
-
                     BoxLayout:
-                        orientation: 'horizontal'
-                        size_hint_x: 1 if app.es_movil else None
+                        size_hint: (1 if app.es_movil else None, None)
                         width: 312
-                        size_hint_y: None
                         height: 44
                         spacing: 12
-
                         Button:
                             text: "Limpiar"
                             size_hint_x: 0.4 if app.es_movil else None
@@ -654,7 +404,6 @@ KV_DIAGNOSTICO = """
                             background_color: 0.45, 0.52, 0.60, 1
                             color: 1, 1, 1, 1
                             on_release: root.limpiar_formulario()
-
                         Button:
                             text: "Guardar Diagnóstico"
                             size_hint_x: 0.6 if app.es_movil else None
@@ -665,26 +414,7 @@ KV_DIAGNOSTICO = """
                             color: 1, 1, 1, 1
                             on_release: root.guardar_diagnostico()
 
-            # INTEGRANTES FIJOS (SOLO LECTURA)
-            BoxLayout:
-                orientation: 'vertical'
-                size_hint_y: None
-                height: self.minimum_height
-                padding: 14 if app.es_movil else 18
-                spacing: 8
-                canvas.before:
-                    Color:
-                        rgba: app.color_tarjeta
-                    RoundedRectangle:
-                        pos: self.pos
-                        size: self.size
-                        radius: [12]
-                    Color:
-                        rgba: app.color_borde
-                    Line:
-                        rounded_rectangle: (self.x, self.y, self.width, self.height, 12)
-                        width: 1.2
-
+            Tarjeta:
                 Label:
                     text: "Integrantes del Equipo"
                     size_hint_y: None
@@ -695,7 +425,6 @@ KV_DIAGNOSTICO = """
                     halign: 'left'
                     valign: 'middle'
                     text_size: self.size
-
                 BoxLayout:
                     id: contenedor_integrantes_fijos
                     orientation: 'vertical'
@@ -707,266 +436,150 @@ KV_DIAGNOSTICO = """
 Builder.load_string(KV_DIAGNOSTICO)
 
 
-class FilaFarmaco(BoxLayout):
-    """Fila reutilizable: Fármaco | Dosis | Frecuencia | Duración."""
+class CampoValidado(BoxLayout):
+    etiqueta = StringProperty("")
+    hint = StringProperty("")
+    texto_inicial = StringProperty("")
+    error = StringProperty("")
+    multilinea = BooleanProperty(False)
+    solo_lectura = BooleanProperty(False)
 
-    def __init__(self, on_delete_callback=None, **kwargs):
+    @property
+    def valor(self) -> str:
+        return self.ids.inp.text.strip()
+
+    @valor.setter
+    def valor(self, texto: str) -> None:
+        self.ids.inp.text = texto
+
+
+class FilaFarmaco(BoxLayout):
+    def __init__(self, on_delete=None, **kwargs):
         super().__init__(**kwargs)
-        self._on_delete_callback = on_delete_callback
+        self._on_delete = on_delete
 
     def eliminar_esta_fila(self) -> None:
-        if self._on_delete_callback:
-            self._on_delete_callback(self)
+        if self._on_delete:
+            self._on_delete(self)
 
     def limpiar(self) -> None:
-        self.ids.txt_farmaco.text = ""
-        self.ids.txt_dosis.text = ""
-        self.ids.txt_frecuencia.text = ""
-        self.ids.txt_duracion.text = ""
+        for clave in ("farmaco", "dosis", "frecuencia", "duracion"):
+            self.ids[clave].valor = ""
+            self.ids[clave].error = ""
 
     def obtener_datos(self) -> dict[str, str]:
-        return {
-            "farmaco": self.ids.txt_farmaco.text.strip(),
-            "dosis": self.ids.txt_dosis.text.strip(),
-            "frecuencia": self.ids.txt_frecuencia.text.strip(),
-            "duracion": self.ids.txt_duracion.text.strip(),
-        }
+        return {k: self.ids[k].valor for k in ("farmaco", "dosis", "frecuencia", "duracion")}
 
 
 class FilaIntegranteFija(BoxLayout):
-    """Fila permanente de solo lectura para mostrar nombre y año que cursa."""
-
     nombre = StringProperty("")
     anio_cursa = StringProperty("")
 
 
 class DiagnosticoScreen(Screen):
     mensaje_estado = StringProperty("")
-    color_estado = ListProperty([0.12, 0.55, 0.32, 1])
+    color_estado = ListProperty([0.16, 0.68, 0.42, 1])
 
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self._filtrando_rut = False
+    CAMPOS_TEXTO = (
+        "rut_medico", "nombre_medico", "rut_paciente", "nombre_paciente",
+        "box", "diagnostico", "cie10", "reposo", "sintomas", "observaciones", "indicaciones",
+    )
 
     def inicializar(self) -> None:
         if not self.ids.contenedor_farmacos.children:
             self.agregar_farmaco()
-        self.cargar_integrantes_fijos()
+        cont = self.ids.contenedor_integrantes_fijos
+        cont.clear_widgets()
+        for nombre, anio in EQUIPO_FIJO:
+            cont.add_widget(FilaIntegranteFija(nombre=nombre, anio_cursa=anio))
         self.mensaje_estado = ""
 
-    def filtrar_rut_sin_letras(self, txt_ctrl, texto: str) -> None:
-        """Elimina cualquier letra en tiempo real y deja solo dígitos, puntos y guion."""
-        if self._filtrando_rut:
-            return
-        limpio = "".join(c for c in texto if c.isdigit() or c in ".-")
-        if limpio != texto:
-            self._filtrando_rut = True
-            txt_ctrl.text = limpio
-            Clock.schedule_once(
-                lambda _dt: setattr(txt_ctrl, "cursor", (len(limpio), 0)), 0
-            )
-            self._filtrando_rut = False
-
-    @staticmethod
-    def _es_rut_valido_sin_letras(rut: str) -> bool:
-        if not rut or any(c.isalpha() for c in rut):
-            return False
-        digitos = [c for c in rut if c.isdigit()]
-        return 7 <= len(digitos) <= 9
-
-    def cargar_integrantes_fijos(self) -> None:
-        contenedor = self.ids.contenedor_integrantes_fijos
-        contenedor.clear_widgets()
-        for nombre, anio in EQUIPO_FIJO:
-            contenedor.add_widget(FilaIntegranteFija(nombre=nombre, anio_cursa=anio))
-
     def agregar_farmaco(self) -> None:
-        fila = FilaFarmaco(on_delete_callback=self.eliminar_farmaco)
-        self.ids.contenedor_farmacos.add_widget(fila)
-        total = len(self.ids.contenedor_farmacos.children)
-        self.mostrar_estado(f"Fármacos en formulario: {total}", error=False)
+        self.ids.contenedor_farmacos.add_widget(FilaFarmaco(on_delete=self.eliminar_farmaco))
+        self.mostrar_estado(f"Fármacos en formulario: {len(self.ids.contenedor_farmacos.children)}")
 
     def eliminar_farmaco(self, fila: FilaFarmaco) -> None:
-        contenedor = self.ids.contenedor_farmacos
-        if len(contenedor.children) > 1:
-            contenedor.remove_widget(fila)
-            self.mostrar_estado("Fila de fármaco eliminada.", error=False)
+        cont = self.ids.contenedor_farmacos
+        if len(cont.children) > 1:
+            cont.remove_widget(fila)
+            self.mostrar_estado("Fila de fármaco eliminada.")
         else:
             fila.limpiar()
-            self.mostrar_estado("Se limpió la única fila de fármaco.", error=False)
+            self.mostrar_estado("Se limpió la única fila de fármaco.")
 
     def borrar_ultimo_farmaco(self) -> None:
-        contenedor = self.ids.contenedor_farmacos
-        if len(contenedor.children) > 1:
-            contenedor.remove_widget(contenedor.children[0])
-            self.mostrar_estado("Último fármaco eliminado.", error=False)
-        elif len(contenedor.children) == 1:
-            contenedor.children[0].limpiar()
-            self.mostrar_estado("Se limpió la única fila de fármaco.", error=False)
+        cont = self.ids.contenedor_farmacos
+        if cont.children:
+            self.eliminar_farmaco(cont.children[0])
 
     def mostrar_estado(self, texto: str, error: bool = False) -> None:
         self.mensaje_estado = texto
         self.color_estado = [0.92, 0.30, 0.32, 1] if error else [0.16, 0.68, 0.42, 1]
 
     def limpiar_formulario(self) -> None:
-        self.ids.txt_rut_medico.text = ""
-        self.ids.txt_nombre_medico.text = ""
-        self.ids.txt_rut_paciente.text = ""
-        self.ids.txt_nombre_paciente.text = ""
-        self.ids.txt_fecha.text = datetime.now().strftime("%d/%m/%Y")
-        self.ids.txt_box.text = ""
-        self.ids.txt_diagnostico.text = ""
-        self.ids.txt_cie10.text = ""
-        self.ids.spn_triaje.text = "Nivel 3 - Urgencia"
-        self.ids.txt_reposo.text = ""
-        self.ids.txt_sintomas.text = ""
-        self.ids.txt_observaciones.text = ""
-        self.ids.txt_indicaciones.text = ""
-
+        for campo in self.CAMPOS_TEXTO:
+            self.ids[campo].valor = ""
+            self.ids[campo].error = ""
+        self.ids.fecha.valor = datetime.now().strftime("%d/%m/%Y")
+        self.ids.triaje.text = "Nivel 3 - Urgencia"
         self.ids.contenedor_farmacos.clear_widgets()
         self.agregar_farmaco()
-        self.mostrar_estado("Formulario reiniciado.", error=False)
+        self.mostrar_estado("Formulario reiniciado.")
 
     def guardar_diagnostico(self) -> None:
-        rut_medico = self.ids.txt_rut_medico.text.strip()
-        nombre_medico = self.ids.txt_nombre_medico.text.strip()
-        rut_paciente = self.ids.txt_rut_paciente.text.strip()
-        nombre_paciente = self.ids.txt_nombre_paciente.text.strip()
-        box_atencion = self.ids.txt_box.text.strip()
-        diagnostico_principal = self.ids.txt_diagnostico.text.strip()
-        reposo_dias = self.ids.txt_reposo.text.strip()
-        sintomas = self.ids.txt_sintomas.text.strip()
-        observaciones = self.ids.txt_observaciones.text.strip()
-        indicaciones = self.ids.txt_indicaciones.text.strip()
-
-        # 1. Validación de RUT (sin letras y con cantidad válida de dígitos)
-        if not self._es_rut_valido_sin_letras(rut_medico):
-            self.mostrar_estado(
-                "Error: RUT del Médico inválido (no permite letras, 7 a 9 dígitos).",
-                error=True,
-            )
-            return
-        if not self._es_rut_valido_sin_letras(rut_paciente):
-            self.mostrar_estado(
-                "Error: RUT del Paciente inválido (no permite letras, 7 a 9 dígitos).",
-                error=True,
-            )
-            return
-
-        # 2. Validación de nombres (mayor a 3 caracteres)
-        if len(nombre_medico) <= 3:
-            self.mostrar_estado(
-                "Error: el Nombre del Médico debe tener más de 3 caracteres.",
-                error=True,
-            )
-            return
-        if len(nombre_paciente) <= 3:
-            self.mostrar_estado(
-                "Error: el Nombre del Paciente debe tener más de 3 caracteres.",
-                error=True,
-            )
-            return
-
-        # 3. Validación de Box (solo números)
-        if not box_atencion or not box_atencion.isdigit():
-            self.mostrar_estado(
-                "Error: el Box de Atención debe contener solo números.",
-                error=True,
-            )
-            return
-
-        # 4. Validación de Diagnóstico Principal
-        if not diagnostico_principal:
-            self.mostrar_estado("Error: ingresa el Diagnóstico Principal.", error=True)
-            return
-
-        # 5. Validación de Reposo (mínimo 3 letras y al menos un número)
-        if contar_letras(reposo_dias) < 3 or not contiene_numero(reposo_dias):
-            self.mostrar_estado(
-                "Error: Reposo (Días) debe incluir al menos 3 letras y números (ej. '5 días').",
-                error=True,
-            )
-            return
-
-        # 6. Validación de Síntomas, Observaciones e Indicaciones (> 4 palabras)
-        if contar_palabras(sintomas) <= 4:
-            self.mostrar_estado(
-                "Error: Síntomas debe tener más de 4 palabras.",
-                error=True,
-            )
-            return
-        if contar_palabras(observaciones) <= 4:
-            self.mostrar_estado(
-                "Error: Observaciones debe tener más de 4 palabras.",
-                error=True,
-            )
-            return
-        if contar_palabras(indicaciones) <= 4:
-            self.mostrar_estado(
-                "Error: Indicaciones debe tener más de 4 palabras.",
-                error=True,
-            )
-            return
-
-        registro = Diagnostico(
-            rut_medico=rut_medico,
-            nombre_medico=nombre_medico,
-            rut_paciente=rut_paciente,
-            nombre_paciente=nombre_paciente,
-            fecha_actual=self.ids.txt_fecha.text.strip(),
-            box_atencion=box_atencion,
-            diagnostico_principal=diagnostico_principal,
-            codigo_cie10=self.ids.txt_cie10.text.strip(),
-            triaje=self.ids.spn_triaje.text,
-            reposo_dias=reposo_dias,
-            sintomas=sintomas,
-            observaciones=observaciones,
-            indicaciones=indicaciones,
+        reglas = (
+            ("rut_medico", es_rut_valido, "RUT inválido: sin letras y entre 7 y 9 dígitos."),
+            ("rut_paciente", es_rut_valido, "RUT inválido: sin letras y entre 7 y 9 dígitos."),
+            ("nombre_medico", lambda v: len(v) > 3, "Debe tener más de 3 caracteres."),
+            ("nombre_paciente", lambda v: len(v) > 3, "Debe tener más de 3 caracteres."),
+            ("box", lambda v: v.isdigit(), "Solo se permiten números."),
+            ("diagnostico", bool, "Campo obligatorio."),
+            ("reposo", lambda v: letras(v) >= 3 and tiene_num(v), "Mínimo 3 letras e incluir números."),
+            ("sintomas", lambda v: palabras(v) > 4, "Debe tener más de 4 palabras."),
+            ("observaciones", lambda v: palabras(v) > 4, "Debe tener más de 4 palabras."),
+            ("indicaciones", lambda v: palabras(v) > 4, "Debe tener más de 4 palabras."),
         )
 
-        # 7. Validación de Prescripción de Fármacos
-        for idx, fila in enumerate(
-            reversed(self.ids.contenedor_farmacos.children), start=1
-        ):
+        hay_errores = False
+        for campo, validar, msg in reglas:
+            valido = validar(self.ids[campo].valor)
+            self.ids[campo].error = "" if valido else msg
+            hay_errores |= not valido
+
+        meds: list[dict[str, str]] = []
+        for fila in reversed(self.ids.contenedor_farmacos.children):
             datos = fila.obtener_datos()
-            if any(datos.values()):
-                if contar_palabras(datos["farmaco"]) <= 3:
-                    self.mostrar_estado(
-                        f"Error (Fármaco #{idx}): el nombre del fármaco debe tener más de 3 palabras.",
-                        error=True,
-                    )
-                    return
+            if not any(datos.values()):
+                for k in datos:
+                    fila.ids[k].error = ""
+                continue
 
-                for etiqueta, clave in (
-                    ("Dosis", "dosis"),
-                    ("Frecuencia", "frecuencia"),
-                    ("Días/Duración", "duracion"),
-                ):
-                    valor = datos[clave]
-                    if contar_palabras(valor) <= 3 or not contiene_numero(valor):
-                        self.mostrar_estado(
-                            f"Error (Fármaco #{idx}): {etiqueta} debe tener más de 3 palabras e incluir números.",
-                            error=True,
-                        )
-                        return
+            ok_farmaco = palabras(datos["farmaco"]) > 3
+            fila.ids.farmaco.error = "" if ok_farmaco else "Más de 3 palabras."
+            fila_ok = ok_farmaco
+            for k in ("dosis", "frecuencia", "duracion"):
+                ok = palabras(datos[k]) > 3 and tiene_num(datos[k])
+                fila.ids[k].error = "" if ok else "Más de 3 palabras con números."
+                fila_ok &= ok
 
-                registro.prescribir_medicamento(
-                    MedicamentoPrescrito(
-                        farmaco=datos["farmaco"],
-                        dosis=datos["dosis"],
-                        frecuencia=datos["frecuencia"],
-                        duracion=datos["duracion"],
-                    )
-                )
+            hay_errores |= not fila_ok
+            if fila_ok:
+                meds.append(datos)
 
-        self.mostrar_estado("Diagnóstico registrado correctamente.", error=False)
-        self.mostrar_resumen_popup(registro.generar_documento())
+        if hay_errores:
+            self.mostrar_estado("Revisa los campos marcados en rojo.", error=True)
+            return
+
+        datos_doc = {k: self.ids[k].valor for k in (*self.CAMPOS_TEXTO, "fecha")}
+        datos_doc["triaje"] = self.ids.triaje.text
+        self.mostrar_estado("Diagnóstico registrado correctamente.")
+        self.mostrar_resumen_popup(Diagnostico(datos_doc, meds).generar_documento())
 
     def mostrar_resumen_popup(self, documento: str) -> None:
         app = App.get_running_app()
         contenido = BoxLayout(orientation="vertical", padding=16, spacing=12)
         scroll = ScrollView(do_scroll_x=False)
-        lbl_doc = Label(
+        lbl = Label(
             text=documento,
             font_size=f"{int(app.tamano_letra)}sp",
             size_hint_y=None,
@@ -974,14 +587,14 @@ class DiagnosticoScreen(Screen):
             valign="top",
             color=(0.95, 0.97, 1, 1),
         )
-        lbl_doc.bind(
+        lbl.bind(
             width=lambda inst, val: setattr(inst, "text_size", (val, None)),
             texture_size=lambda inst, val: setattr(inst, "height", val[1] + 12),
         )
-        scroll.add_widget(lbl_doc)
+        scroll.add_widget(lbl)
         contenido.add_widget(scroll)
 
-        btn_cerrar = Button(
+        btn = Button(
             text="Cerrar",
             size_hint_y=None,
             height=42,
@@ -989,12 +602,11 @@ class DiagnosticoScreen(Screen):
             background_normal="",
             background_color=(0.10, 0.46, 0.82, 1),
         )
-        contenido.add_widget(btn_cerrar)
-
+        contenido.add_widget(btn)
         popup = Popup(
             title="Ficha de Diagnóstico Generada",
             content=contenido,
             size_hint=(0.90 if app.es_movil else 0.70, 0.78),
         )
-        btn_cerrar.bind(on_release=popup.dismiss)
+        btn.bind(on_release=popup.dismiss)
         popup.open()
